@@ -13,7 +13,7 @@ in floating macOS panels. No plugins and no scripting API: if a shell can print 
 [![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-green)](#license)
 [![Stars](https://img.shields.io/github/stars/BowangLan/telltale?style=social)](https://github.com/BowangLan/telltale)
 
-[Quick start](#quick-start) · [Features](#features) · [Config](#config) · [Views](#views-and-the-output-they-expect) · [Examples](#examples) · [Development](#development) · [License](#license)
+[Quick start](#quick-start) · [Features](#features) · [Config](#config) · [Views](#views-and-the-output-they-expect) · [Examples](#examples) · [Roadmap](ROADMAP.md) · [Development](#development) · [License](#license)
 
 <br>
 
