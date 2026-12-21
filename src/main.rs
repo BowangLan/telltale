@@ -71,7 +71,8 @@ pub fn reload(cx: &mut App) {
 }
 
 fn sync_panels(configs: Vec<PanelConfig>, cx: &mut App) {
-    let border = cx.global::<AppState>().config.theme.border;
+    let theme = &cx.global::<AppState>().config.theme;
+    let (border, radius) = (theme.border, theme.radius);
     let mut slots = std::mem::take(&mut cx.global_mut::<AppState>().panels);
     slots.resize(slots.len().max(configs.len()), None);
     for (i, slot) in slots.iter_mut().enumerate() {
@@ -79,7 +80,7 @@ fn sync_panels(configs: Vec<PanelConfig>, cx: &mut App) {
         let reused = match (&slot, &cfg) {
             (Some((window, floating)), Some(cfg)) if *floating == cfg.floating => window
                 .update(cx, |panel, window, cx| {
-                    set_window_border(window, border);
+                    set_window_border(window, border, radius);
                     panel.set_config(cfg.clone(), cx)
                 })
                 .is_ok(),
@@ -113,7 +114,8 @@ fn open_panel(index: usize, cfg: PanelConfig, replaces: Option<WindowHandle<Pane
     );
     let floating = cfg.floating;
     let translucent = cx.global::<Theme>().opacity < 1.0;
-    let border = cx.global::<AppState>().config.theme.border;
+    let theme = &cx.global::<AppState>().config.theme;
+    let (border, radius) = (theme.border, theme.radius);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             origin,
@@ -131,7 +133,7 @@ fn open_panel(index: usize, cfg: PanelConfig, replaces: Option<WindowHandle<Pane
         ..Default::default()
     };
     let opening = cx.open_window(options, move |window, cx| {
-        set_window_border(window, border);
+        set_window_border(window, border, radius);
         cx.new(|cx| Panel::new(cfg, cx))
     });
     cx.spawn(async move |cx| {
@@ -154,10 +156,10 @@ fn open_panel(index: usize, cfg: PanelConfig, replaces: Option<WindowHandle<Pane
 
 /// GPUI always makes macOS windows titled, and AppKit draws rounded corners, a
 /// hairline border and a shadow around titled windows. Dropping the titled bit
-/// makes the panel a plain rectangle.
+/// drops all of that, so the content view is clipped to rounded corners instead.
 #[cfg(target_os = "macos")]
-fn set_window_border(window: &gpui::Window, on: bool) {
-    use objc2::{msg_send, runtime::{AnyObject, Bool}};
+fn set_window_border(window: &gpui::Window, on: bool, radius: f32) {
+    use objc2::{class, msg_send, runtime::{AnyObject, Bool}};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     const TITLED: usize = 1;
     let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
@@ -175,11 +177,27 @@ fn set_window_border(window: &gpui::Window, on: bool) {
             let _: () = msg_send![ns_window, setStyleMask: want];
             let _: () = msg_send![ns_window, setHasShadow: Bool::new(on)];
         }
+        // Outer corner at 1.5x the theme radius so it nests around the widgets' 0.75x.
+        let corner = if on { 0.0 } else { radius as f64 * 1.5 };
+        let content: *mut AnyObject = msg_send![ns_window, contentView];
+        let _: () = msg_send![content, setWantsLayer: Bool::YES];
+        let layer: *mut AnyObject = msg_send![content, layer];
+        let _: () = msg_send![layer, setCornerRadius: corner];
+        let _: () = msg_send![layer, setMasksToBounds: Bool::new(!on)];
+        let curve: *mut AnyObject =
+            msg_send![class!(NSString), stringWithUTF8String: c"continuous".as_ptr()];
+        let _: () = msg_send![layer, setCornerCurve: curve];
+        if !on {
+            // An opaque window would paint its background into the clipped corners.
+            let clear: *mut AnyObject = msg_send![class!(NSColor), clearColor];
+            let _: () = msg_send![ns_window, setOpaque: Bool::NO];
+            let _: () = msg_send![ns_window, setBackgroundColor: clear];
+        }
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-fn set_window_border(_: &gpui::Window, _: bool) {}
+fn set_window_border(_: &gpui::Window, _: bool, _: f32) {}
 
 pub fn open_chat(cx: &mut App) {
     if let Some(window) = cx.global::<AppState>().chat

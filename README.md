@@ -25,7 +25,7 @@ mode = "dark"                 # dark | light | system (read at launch and on rel
 accent = "#338ced"            # cursor and selection
 opacity = 0.88                # panel background; below 1.0 the desktop blurs through
 radius = 8
-border = true                 # macOS window frame: rounded corners, hairline border, shadow. false = plain rectangle
+border = true                 # macOS window frame: rounded corners, hairline border, shadow. false = no frame, corners still rounded
 font = ".SystemUIFont"
 mono = "Menlo"
 palette = ["#338ced", "#e76624", "#00a888"]   # series colors, in order
