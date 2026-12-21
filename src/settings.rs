@@ -209,7 +209,7 @@ fn to_value(kind: Kind, text: &str) -> Result<Option<Value>, String> {
     };
     // Whole numbers are written as integers, as a person would.
     let numeric = |n: f64| if n.fract() == 0.0 && n.abs() < 1e15 { Value::from(n as i64) } else { Value::from(n) };
-    let color = |s: &str| hex(s).map(|_| s.to_string()).ok_or(format!("“{s}” is not a color like #338ced."));
+    let color = |s: &str| hex(s).map(|_| s.to_string()).ok_or(format!("“{s}” is not a color like #346bf1."));
     let items = || trimmed.split(',').map(str::trim).filter(|s| !s.is_empty());
     Ok(Some(match kind {
         Kind::Text | Kind::Code => Value::from(text),
@@ -467,7 +467,7 @@ impl Settings {
                     .items_center()
                     .text_size(px(TEXT_XS))
                     .cursor_pointer()
-                    .when(selected, |el| el.bg(th.hover).text_color(th.fg))
+                    .when(selected, |el| el.bg(th.accent.opacity(0.12)).text_color(th.fg))
                     .when(!selected, |el| el.text_color(th.muted).hover(|s| s.text_color(th.fg)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !selected {
@@ -533,7 +533,7 @@ impl Settings {
             self.row(&th, "Mode", Some(t("mode")), "System follows macOS when the config loads.",
                 self.choice(t("mode"), &[("Dark", "dark"), ("Light", "light"), ("System", "system")], &theme.mode, cx)),
             {
-                let c = self.input(t("accent"), Kind::Color, theme.accent.clone().unwrap_or_default(), "First palette color", vec![th.accent], window, cx);
+                let c = self.input(t("accent"), Kind::Color, theme.accent.clone().unwrap_or_default(), "Built-in", vec![th.accent], window, cx);
                 self.row(&th, "Accent", Some(t("accent")), "Cursor and selection.", c)
             },
             {

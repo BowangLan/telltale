@@ -1,4 +1,4 @@
-//! Tokens follow amenus-ui's neutral profile, tightened for desktop density.
+//! Tokens follow amenus-ui's t3code profile, tightened for desktop density.
 
 use gpui::{Global, Hsla, Rgba, SharedString};
 
@@ -48,28 +48,23 @@ impl Theme {
             "system" => system_dark,
             _ => true,
         };
-        // Series steps are selected per mode, not flipped: each set is validated
-        // against its own surface for colorblind separation and contrast.
-        let series: &[&str] = if dark {
-            &["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
-        } else {
-            &["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
-        };
+        // The profile's chart colors, the same in both modes.
+        let series: &[&str] = &["#2563eb", "#0891b2", "#16a34a", "#eab308", "#dc2626"];
         let mut theme = if dark {
             Self {
-                bg: h("#09090b"),
-                raised: h("#18181b"),
-                fg: h("#fafafa"),
-                muted: h("#a1a1aa"),
+                bg: h("#000000"),
+                raised: h("#111111"),
+                fg: h("#f5f5f5"),
+                muted: h("#a3a3a3"),
                 // Neutrals are alpha over the surface, so they hold up when the
                 // panel is translucent and the backdrop changes.
-                border: h("#ffffff").opacity(0.10),
-                track: h("#ffffff").opacity(0.12),
-                hover: h("#ffffff").opacity(0.08),
-                accent: h(series[0]),
-                good: h("#22c55e"),
-                warn: h("#eab308"),
-                bad: h("#ef4444"),
+                border: h("#ffffff14"),
+                track: h("#ffffff1c"),
+                hover: h("#ffffff0a"),
+                accent: h("#346bf1"),
+                good: h("#00d492"),
+                warn: h("#ffba00"),
+                bad: h("#ff6467"),
                 palette: vec![],
                 radius: cfg.radius,
                 opacity: cfg.opacity.clamp(0.2, 1.0),
@@ -78,17 +73,18 @@ impl Theme {
             }
         } else {
             Self {
-                bg: h("#ffffff"),
-                raised: h("#f4f4f5"),
+                bg: h("#fcfcfc"),
+                raised: h("#ffffff"),
                 fg: h("#18181b"),
-                muted: h("#6b6b75"),
-                border: h("#000000").opacity(0.10),
-                track: h("#000000").opacity(0.10),
-                hover: h("#000000").opacity(0.05),
-                accent: h(series[0]),
-                good: h("#16a34a"),
-                warn: h("#eab308"),
-                bad: h("#dc2626"),
+                muted: h("#71717a"),
+                // The profile's opaque #e4e4e7, #d4d4d8 and #f4f4f5, as alpha over #fcfcfc.
+                border: h("#00000018"),
+                track: h("#00000029"),
+                hover: h("#00000008"),
+                accent: h("#1b4ed8"),
+                good: h("#007a55"),
+                warn: h("#bb4d00"),
+                bad: h("#c10007"),
                 palette: vec![],
                 radius: cfg.radius,
                 opacity: cfg.opacity.clamp(0.2, 1.0),
@@ -128,5 +124,18 @@ impl Theme {
             .get(i)
             .and_then(|c| hex(c))
             .unwrap_or(self.palette[i % self.palette.len()])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn built_in_colors_parse_in_both_modes() {
+        let dark = Theme::new(&ThemeConfig::default(), true);
+        let light = Theme::new(&ThemeConfig { mode: "light".into(), ..Default::default() }, false);
+        assert_eq!(dark.palette.len(), 5);
+        assert!(dark.border.a < 0.1 && light.border.a < 0.1, "neutrals stay translucent");
     }
 }

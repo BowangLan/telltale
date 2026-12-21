@@ -149,7 +149,7 @@ impl Render for Chat {
                 .items_center()
                 .text_size(px(TEXT_XS))
                 .cursor_pointer()
-                .when(selected, |el| el.bg(th.hover))
+                .when(selected, |el| el.bg(th.accent.opacity(0.12)))
                 .when(!selected, |el| el.text_color(th.muted).hover(|style| style.text_color(th.fg)))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |this, _, _, cx| {
