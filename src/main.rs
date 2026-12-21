@@ -1,0 +1,287 @@
+mod chat;
+mod config;
+mod panel;
+mod text_input;
+mod theme;
+mod widget;
+
+use std::{path::PathBuf, time::{Duration, SystemTime}};
+
+use gpui::{
+    App, Bounds, Focusable, Global, KeyBinding, Menu, MenuItem, SharedString, TitlebarOptions,
+    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
+    WindowOptions, actions, point, prelude::*, px, size,
+};
+use gpui_platform::application;
+
+use chat::Chat;
+use config::{Config, PanelConfig};
+use panel::Panel;
+use theme::Theme;
+
+actions!(telltale, [Quit, OpenConfig, Reload, Ask, CloseWindow]);
+
+pub struct AppState {
+    pub path: PathBuf,
+    pub config: Config,
+    /// Why the config file on disk could not be applied, if it could not.
+    pub error: Option<SharedString>,
+    modified: Option<SystemTime>,
+    /// Per configured panel: its window, and whether it was opened floating.
+    panels: Vec<Option<(WindowHandle<Panel>, bool)>>,
+    chat: Option<WindowHandle<Chat>>,
+}
+
+impl Global for AppState {}
+
+fn config_path() -> PathBuf {
+    std::env::var_os("TELLTALE_CONFIG").map(PathBuf::from).unwrap_or_else(|| {
+        PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/telltale/config.toml")
+    })
+}
+
+fn modified(path: &PathBuf) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
+}
+
+/// Reads the config file and applies it. A file that fails to parse changes
+/// nothing except `AppState::error`.
+pub fn reload(cx: &mut App) {
+    let path = cx.global::<AppState>().path.clone();
+    let parsed = std::fs::read_to_string(&path)
+        .map_err(|error| error.to_string())
+        .and_then(|text| config::parse(&text));
+    let stamp = modified(&path);
+    let state = cx.global_mut::<AppState>();
+    state.modified = stamp;
+    match parsed {
+        Err(error) => state.error = Some(error.into()),
+        Ok(config) => {
+            state.error = None;
+            state.config = config.clone();
+            let dark = matches!(
+                cx.window_appearance(),
+                WindowAppearance::Dark | WindowAppearance::VibrantDark
+            );
+            cx.set_global(Theme::new(&config.theme, dark));
+            sync_panels(config.panels, cx);
+        }
+    }
+    cx.refresh_windows();
+}
+
+fn sync_panels(configs: Vec<PanelConfig>, cx: &mut App) {
+    let mut slots = std::mem::take(&mut cx.global_mut::<AppState>().panels);
+    slots.resize(slots.len().max(configs.len()), None);
+    for (i, slot) in slots.iter_mut().enumerate() {
+        let cfg = configs.get(i).cloned();
+        let reused = match (&slot, &cfg) {
+            (Some((window, floating)), Some(cfg)) if *floating == cfg.floating => window
+                .update(cx, |panel, _, cx| panel.set_config(cfg.clone(), cx))
+                .is_ok(),
+            _ => false,
+        };
+        if reused {
+            continue;
+        }
+        let old = slot.take().map(|(window, _)| window);
+        match cfg {
+            Some(cfg) => open_panel(i, cfg, old, cx),
+            None => close(old, cx),
+        }
+    }
+    slots.truncate(configs.len());
+    cx.global_mut::<AppState>().panels = slots;
+}
+
+fn close(window: Option<WindowHandle<Panel>>, cx: &mut App) {
+    if let Some(window) = window {
+        window.update(cx, |_, window, _| window.remove_window()).ok();
+    }
+}
+
+fn open_panel(index: usize, cfg: PanelConfig, replaces: Option<WindowHandle<Panel>>, cx: &mut App) {
+    let screen = cx.primary_display().map(|display| display.bounds()).unwrap_or_default();
+    let width = px(cfg.width);
+    let origin = point(
+        cfg.x.map_or(screen.right() - (width + px(16.0)) * (index + 1) as f32, px),
+        cfg.y.map_or(screen.top() + px(56.0), px),
+    );
+    let floating = cfg.floating;
+    let translucent = cx.global::<Theme>().opacity < 1.0;
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            origin,
+            size(width, px(cfg.height.unwrap_or(320.0))),
+        ))),
+        titlebar: None,
+        kind: if floating { WindowKind::PopUp } else { WindowKind::Normal },
+        focus: !floating,
+        is_resizable: false,
+        window_background: if translucent {
+            WindowBackgroundAppearance::Blurred
+        } else {
+            WindowBackgroundAppearance::Opaque
+        },
+        ..Default::default()
+    };
+    let opening = cx.open_window(options, move |_, cx| cx.new(|cx| Panel::new(cfg, cx)));
+    cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| {
+            // Close the window being replaced only now, so the app never has zero windows.
+            close(replaces, cx);
+            match opened {
+                Ok(window) => {
+                    if let Some(slot) = cx.global_mut::<AppState>().panels.get_mut(index) {
+                        *slot = Some((window, floating));
+                    }
+                }
+                Err(error) => eprintln!("telltale: could not open panel: {error:#}"),
+            }
+        });
+    })
+    .detach();
+}
+
+pub fn open_chat(cx: &mut App) {
+    if let Some(window) = cx.global::<AppState>().chat
+        && window.update(cx, |_, window, _| window.activate_window()).is_ok()
+    {
+        cx.activate(true);
+        return;
+    }
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+            None,
+            size(px(420.0), px(540.0)),
+            cx,
+        ))),
+        titlebar: Some(TitlebarOptions {
+            title: Some("Assistant".into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(12.0), px(12.0))),
+        }),
+        window_min_size: Some(size(px(320.0), px(280.0))),
+        ..Default::default()
+    };
+    let opening = cx.open_window(options, |window, cx| {
+        let chat = cx.new(Chat::new);
+        window.focus(&chat.focus_handle(cx), cx);
+        chat
+    });
+    cx.spawn(async move |cx| {
+        if let Ok(window) = opening.await {
+            cx.update(|cx| {
+                cx.global_mut::<AppState>().chat = Some(window);
+                cx.activate(true);
+            });
+        }
+    })
+    .detach();
+}
+
+fn main() {
+    let path = config_path();
+    if !path.exists() {
+        let written = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|_| std::fs::write(&path, config::DEFAULT_CONFIG));
+        if let Err(error) = written {
+            eprintln!("telltale: could not create {}: {error}", path.display());
+            std::process::exit(1);
+        }
+    }
+
+    application().run(move |cx: &mut App| {
+        cx.set_global(Theme::new(&Default::default(), true));
+        cx.set_global(AppState {
+            path,
+            config: Config::default(),
+            error: None,
+            modified: None,
+            panels: vec![],
+            chat: None,
+        });
+
+        text_input::TextInput::bind_keys(cx);
+        cx.bind_keys([
+            KeyBinding::new("cmd-q", Quit, None),
+            KeyBinding::new("cmd-,", OpenConfig, None),
+            KeyBinding::new("cmd-r", Reload, None),
+            KeyBinding::new("cmd-k", Ask, None),
+            KeyBinding::new("cmd-w", CloseWindow, None),
+        ]);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &Reload, cx| reload(cx));
+        cx.on_action(|_: &Ask, cx| open_chat(cx));
+        cx.on_action(|_: &OpenConfig, cx| {
+            let path = cx.global::<AppState>().path.clone();
+            cx.open_with_system(&path);
+        });
+        cx.on_action(|_: &CloseWindow, cx| {
+            if let Some(window) = cx.active_window() {
+                window.update(cx, |_, window, _| window.remove_window()).ok();
+            }
+        });
+        cx.set_menus([Menu {
+            name: "Telltale".into(),
+            items: vec![
+                MenuItem::action("Ask Assistant…", Ask),
+                MenuItem::separator(),
+                MenuItem::action("Open Config", OpenConfig),
+                MenuItem::action("Reload Config", Reload),
+                MenuItem::separator(),
+                MenuItem::action("Close Window", CloseWindow),
+                MenuItem::action("Quit Telltale", Quit),
+            ],
+            disabled: false,
+        }]);
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+
+        reload(cx);
+
+        // Hot reload: poll the file's modification time. Cheap, and no watcher dependency.
+        cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(700)).await;
+                cx.update(|cx| {
+                    let state = cx.global::<AppState>();
+                    if modified(&state.path) != state.modified {
+                        reload(cx);
+                    }
+                });
+            }
+        })
+        .detach();
+
+        #[cfg(feature = "snapshot")]
+        if let Some(dir) = std::env::var_os("TELLTALE_SNAPSHOT").map(PathBuf::from) {
+            if std::env::var_os("TELLTALE_SNAPSHOT_CHAT").is_some() {
+                open_chat(cx);
+            }
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(Duration::from_secs(7)).await;
+                cx.update(|cx| {
+                    for (i, window) in cx.windows().into_iter().enumerate() {
+                        let saved = window.update(cx, |_, window, _| {
+                            window.render_to_image()?.save(dir.join(format!("window-{i}.png")))?;
+                            anyhow::Ok(())
+                        });
+                        eprintln!("snapshot {i}: {saved:?}");
+                    }
+                    cx.quit();
+                });
+            })
+            .detach();
+        }
+
+        cx.activate(true);
+    });
+}

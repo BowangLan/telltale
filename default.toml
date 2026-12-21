@@ -1,0 +1,166 @@
+# Telltale config. Saved changes apply live. Reference: README.md
+
+[theme]
+mode = "dark"        # dark | light | system
+opacity = 0.88       # below 1.0 the desktop blurs through
+radius = 8
+# accent = "#338ced"
+# palette = ["#338ced", "#e76624", "#00a888"]
+# [theme.colors]     # background, raised, foreground, muted, border, track, hover, good, warn, bad
+# background = "#09090b"
+
+[agent]
+default = "claude"   # claude | codex
+
+# ── RAM ────────────────────────────────────────────────────────────────
+
+[[panel]]
+title = "RAM"
+width = 280
+floating = true
+columns = 2
+
+[[panel.widget]]
+view = "gauge"
+label = "Pressure"
+command = "memory_pressure | awk '/free percentage/ {print 100-$5}'"
+thresholds = [50, 80]
+interval = 3
+
+[[panel.widget]]
+view = "ring"
+label = "Used"
+unit = "%"
+interval = 3
+command = '''
+vm_stat | awk -v t=$(sysctl -n hw.memsize) '
+  /page size of/ {ps=$8} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5}
+  /Anonymous pages/ {an=$3} /Pages purgeable/ {p=$3}
+  END {printf "%.1f\n%.1f\n%.1f\n", (an-p)*ps*100/t, w*ps*100/t, c*ps*100/t}'
+'''
+
+[[panel.widget]]
+view = "chart"
+title = "Usage history"
+span = 2
+max = 100
+interval = 2
+command = '''
+vm_stat | awk -v t=$(sysctl -n hw.memsize) '
+  /page size of/ {ps=$8} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5}
+  /Anonymous pages/ {an=$3} /Pages purgeable/ {p=$3}
+  END {printf "%.1f", (an-p+w+c)*ps*100/t}'
+'''
+
+[[panel.widget]]
+view = "rows"
+title = "Details"
+span = 2
+interval = 3
+command = '''
+vm_stat | awk '
+  /page size of/ {ps=$8} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5}
+  /Anonymous pages/ {an=$3} /Pages purgeable/ {p=$3}
+  END {printf "Used\t%.2f GB", (an-p+w+c)*ps/1073741824}'
+'''
+
+[[panel.widget]]
+view = "bar"
+span = 2
+interval = 3
+command = '''
+vm_stat | awk -v t=$(sysctl -n hw.memsize) '
+  /page size of/ {ps=$8} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5}
+  /Anonymous pages/ {an=$3} /Pages purgeable/ {p=$3}
+  END {printf "%.1f\n%.1f\n%.1f\n", (an-p)*ps*100/t, w*ps*100/t, c*ps*100/t}'
+'''
+
+[[panel.widget]]
+view = "rows"
+span = 2
+legend = true
+interval = 3
+command = '''
+vm_stat | awk '
+  /page size of/ {ps=$8} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5}
+  /Anonymous pages/ {an=$3} /Pages purgeable/ {p=$3}
+  END {g=1073741824; printf "App\t%.2f GB\nWired\t%.2f GB\nCompressed\t%.2f GB\n", (an-p)*ps/g, w*ps/g, c*ps/g}'
+'''
+
+[[panel.widget]]
+view = "rows"
+span = 2
+interval = 3
+command = '''
+vm_stat | awk '/page size of/ {ps=$8} /Pages free/ {f=$3} END {printf "Free\t%.2f GB\n", f*ps/1073741824}'
+sysctl -n vm.swapusage | awk '{printf "Swap\t%.2f GB\n", $6/1024}'
+memory_pressure | awk '/free percentage/ {printf "Memory pressure\t%d%%\n", 100-$5}'
+'''
+
+[[panel.widget]]
+view = "table"
+title = "Top processes"
+span = 2
+columns = ["Process", "Usage"]
+interval = 3
+command = '''
+ps -axo rss=,comm= | sort -rn | head -8 | awk '{
+  m=$1/1024; $1=""; n=split($0,p,"/");
+  printf "%s\t%s\n", p[n], (m>=1024 ? sprintf("%.2f GB", m/1024) : sprintf("%.0f MB", m))}'
+'''
+
+# ── System ─────────────────────────────────────────────────────────────
+
+[[panel]]
+title = "System"
+width = 280
+floating = true
+
+[[panel.widget]]
+view = "chart"
+title = "CPU"
+label = "Load"
+unit = "%"
+max = 100
+interval = 2
+command = "ps -A -o %cpu= | awk -v n=$(sysctl -n hw.ncpu) '{s+=$1} END {printf \"%.0f\", s/n}'"
+
+[[panel.widget]]
+view = "table"
+columns = ["Process", "CPU"]
+interval = 3
+command = '''
+ps -Aceo %cpu=,comm= -r | head -5 | awk '{c=$1; $1=""; sub(/^ /,""); printf "%s\t%s%%\n", $0, c}'
+'''
+
+[[panel.widget]]
+view = "bar"
+title = "Disk"
+label = "Macintosh HD"
+unit = "%"
+interval = 60
+command = "df -k /System/Volumes/Data | awk 'NR==2 {printf \"%.0f\", $3*100/($3+$4)}'"
+
+[[panel.widget]]
+view = "rows"
+interval = 60
+command = "df -k /System/Volumes/Data | awk 'NR==2 {printf \"Used\\t%.1f GB\\nFree\\t%.1f GB\\n\", $3/1048576, $4/1048576}'"
+
+[[panel.widget]]
+view = "chart"
+title = "Network"
+label = "Download"
+unit = " KB/s"
+stream = true        # one reading per line, as netstat prints them
+command = '''
+netstat -w 1 -I $(route -n get default | awk '/interface/ {print $2}') |
+  awk '$1 ~ /^[0-9]+$/ {printf "%.1f\n", $3/1024; fflush()}'
+'''
+
+[[panel.widget]]
+view = "rows"
+interval = 30
+command = '''
+printf "Uptime\t%s\n" "$(uptime | sed 's/.*up \([^,]*\),.*/\1/')"
+pmset -g batt | grep -o '[0-9]*%' | head -1 | awk '{print "Battery\t"$1}'
+'''

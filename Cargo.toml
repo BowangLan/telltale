@@ -1,0 +1,18 @@
+[package]
+name = "telltale"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = { version = "1.0.105", optional = true }
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders"] }
+serde = { version = "1.0.230", features = ["derive"] }
+smol = "2"
+toml = "1.2.3"
+unicode-segmentation = "1.14.0"
+
+[features]
+# Dev only: TELLTALE_SNAPSHOT=<dir> saves a PNG of every window a few seconds after launch.
+snapshot = ["gpui/test-support", "gpui_platform/test-support", "dep:anyhow"]
+anyhow = ["dep:anyhow"]
