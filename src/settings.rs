@@ -23,6 +23,7 @@ pub enum Scope {
     Theme,
     Colors,
     Agent,
+    Source(usize),
     Panel(usize),
     Widget(usize, usize),
 }
@@ -32,6 +33,7 @@ type Field = (Scope, &'static str);
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     General,
+    Sources,
     Panel(usize),
 }
 
@@ -98,6 +100,7 @@ fn table(doc: &mut DocumentMut, scope: Scope) -> Option<&mut dyn TableLike> {
     match scope {
         Scope::Theme => section(root, "theme"),
         Scope::Agent => section(root, "agent"),
+        Scope::Source(i) => Some(root.get_mut("source")?.as_array_of_tables_mut()?.get_mut(i)?),
         Scope::Colors => section(section(root, "theme")?, "colors"),
         Scope::Panel(i) => Some(panels(root)?.get_mut(i)?),
         Scope::Widget(i, j) => Some(widgets(panels(root)?.get_mut(i)?)?.get_mut(j)?),
@@ -264,6 +267,17 @@ pub struct Settings {
     /// Why the last add or delete failed.
     notice: Option<SharedString>,
     scroll: ScrollHandle,
+}
+
+fn consumers(config: &config::Config, id: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for panel in &config.panels {
+        for w in panel.widgets.iter().filter(|w| w.source.as_deref() == Some(id)) {
+            let name = w.title.as_ref().or(w.label.as_ref()).or(w.field.as_ref());
+            names.push(format!("{} / {}", panel.title, name.map_or(view_name(w.view), String::as_str)));
+        }
+    }
+    names
 }
 
 impl Settings {
@@ -523,6 +537,41 @@ impl Settings {
 
     // ── Pages ──
 
+    fn sources(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let th = cx.global::<Theme>().clone();
+        let config = cx.global::<AppState>().config.clone();
+        let mut sections = vec![button(&th, "refresh", "Refresh previews", th.fg)
+            .on_click(cx.listener(|_, _, _, cx| cx.notify())).into_any_element()];
+        if config.sources.is_empty() {
+            sections.push(heading(&th, "No shared sources", "Define a [[source]] in the config file."));
+        }
+        for (i, source) in config.sources.iter().enumerate() {
+            let f = |key| (Scope::Source(i), key);
+            let consumers = consumers(&config, &source.id);
+            let latest = crate::source::Sources::latest(&source.id, cx);
+            let preview = match latest {
+                None => "No reading yet".to_string(),
+                Some(crate::sample::Sample::Text(s) | crate::sample::Sample::Error(s)) => s.chars().take(180).collect(),
+                Some(crate::sample::Sample::Object(fields)) => fields.iter().take(8)
+                    .map(|(k, v)| format!("{k} = {}", v.to_string().chars().take(38).collect::<String>()))
+                    .collect::<Vec<_>>().join("  ·  "),
+            };
+            let mut rows = vec![
+                self.text_row("Command", f("command"), Kind::Code, source.command.clone(), "echo 42",
+                    "Saving restarts this command for every linked view.", window, cx),
+                self.text_row("Interval", f("interval"), Kind::Number, num(source.interval), "2",
+                    "Seconds between polls. Streams ignore this value.", window, cx),
+                self.row(&th, "Stream", Some(f("stream")), "JSON Lines requires streaming.",
+                    self.toggle(f("stream"), source.stream, cx)),
+            ];
+            for (label, text) in [("Used by", consumers.join(", ")), ("Last reading", preview)] {
+                rows.push(self.row(&th, label, None, "", div().text_size(px(TEXT_XS)).child(text).into_any_element()));
+            }
+            sections.push(card(&th, &source.id, &format!("{} views · {:?}", consumers.len(), source.format), rows));
+        }
+        sections
+    }
+
     fn general(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let th = cx.global::<Theme>().clone();
         let config = cx.global::<AppState>().config.clone();
@@ -714,10 +763,23 @@ impl Settings {
 
         let mut rows = vec![self.row(&th, "View", Some(f("view")), "", self.choice(f("view"), &VIEWS, view, cx))];
         if let Some(id) = &w.source {
-            let control = div().pt(px(5.0)).child(id.clone()).into_any_element();
-            rows.push(self.row(&th, "Source", None, "Edit the shared command and schedule in the config file.", control));
+            let control = button(&th, ("open-source", j), id, th.fg)
+                .on_click(cx.listener(|this, _, _, cx| this.show(Page::Sources, cx))).into_any_element();
+            rows.push(self.row(&th, "Source", None, "Open shared commands and schedules.", control));
             if let Some(field) = &w.field {
                 rows.push(self.text_row("Field", f("field"), Kind::Text, field.clone(), "Key", "Top-level JSON key.", window, cx));
+                if let Some(crate::sample::Sample::Object(fields)) = crate::source::Sources::latest(id, cx) {
+                    let keys = div().flex().flex_wrap().gap(px(3.0)).children(
+                        fields.keys().filter(|key| !key.trim().is_empty()).take(30).enumerate().map(|(n, key)| {
+                            let target = f("field");
+                            let value = key.clone();
+                            button(&th, ("key", n), key, if field == key { th.accent } else { th.fg })
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.set_now(target, Value::from(value.clone()), cx);
+                                }))
+                        }));
+                    rows.push(self.row(&th, "Sample keys", None, "Select a key from the last reading.", keys.into_any_element()));
+                }
             }
         } else {
             rows.push(self.text_row("Command", f("command"), Kind::Code, w.command.clone().unwrap_or_default(), "echo 42", "Runs with /bin/sh -c. Enter adds a line.", window, cx));
@@ -881,6 +943,7 @@ impl Render for Settings {
             .bg(th.raised)
             .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
             .child(nav("nav-general".into(), "General".into(), Page::General, cx))
+            .child(nav("nav-sources".into(), "Sources".into(), Page::Sources, cx))
             .child(
                 div()
                     .pt(px(12.0))
@@ -930,6 +993,7 @@ impl Render for Settings {
 
         let (title, sections) = match self.page {
             Page::General => ("General".to_string(), self.general(window, cx)),
+            Page::Sources => ("Sources".to_string(), self.sources(window, cx)),
             Page::Panel(i) => (titles[i].clone(), self.panel(i, window, cx)),
         };
         let banner = |text: SharedString| {
@@ -1012,6 +1076,18 @@ command = "echo 1"
 
     fn edit<T>(text: &str, f: impl FnOnce(&mut DocumentMut) -> Result<T, String>) -> String {
         apply(text, f).unwrap().0
+    }
+
+    #[test]
+    fn source_edits_reach_all_consumers_without_changing_other_sections() {
+        let text = config::DEFAULT_CONFIG;
+        let out = edit(text, |d| set(d, Scope::Source(0), "interval", Some(7.into())));
+        let cfg = config::parse(&out).unwrap();
+        assert_eq!(consumers(&cfg, "memory").len(), 7);
+        assert_eq!(cfg.panels[0].widgets[0].input.interval, 7.0);
+        assert_eq!(cfg.panels[1], config::parse(text).unwrap().panels[1]);
+        assert!(out.contains("# ── RAM"));
+        assert!(apply(text, |d| set(d, Scope::Source(0), "command", None)).is_err());
     }
 
     #[test]

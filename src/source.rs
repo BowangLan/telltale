@@ -15,6 +15,14 @@ use crate::{
 pub struct Sources(HashMap<String, WeakEntity<Source>>);
 impl Global for Sources {}
 
+impl Sources {
+    /// Read the cache without acquiring a source or starting a new command.
+    pub fn latest(id: &str, cx: &App) -> Option<Sample> {
+        let live = cx.global::<Sources>().0.get(id)?.upgrade()?;
+        live.read(cx).latest.clone()
+    }
+}
+
 pub struct Source {
     config: SourceConfig,
     pub latest: Option<Sample>,
