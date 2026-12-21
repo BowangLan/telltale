@@ -55,8 +55,11 @@ On first run Telltale writes a starter config to `~/.config/telltale/config.toml
 | <kbd>⌘</kbd><kbd>,</kbd> | Open Settings: theme, colors, assistant, and every panel and widget. Edits are written into the config file, keeping its comments, and apply at once. A panel's pencil button opens its page |
 | <kbd>⌘</kbd><kbd>R</kbd> | Reload the config |
 | <kbd>⌘</kbd><kbd>W</kbd> | Close the focused window |
+| <kbd>⌘</kbd><kbd>⌥</kbd><kbd>S</kbd> | Save the current dashboard panel positions in TOML |
+| <kbd>⌘</kbd><kbd>⌥</kbd><kbd>R</kbd> | Arrange dashboard panels on the primary display without saving |
+| <kbd>⌘</kbd><kbd>H</kbd> | Hide Telltale. Select the app again to show the dashboard |
 
-Drag a panel anywhere on its surface to move it.
+Drag a panel anywhere on its surface to move it. If a saved position leaves the header off-screen, the panel returns to the primary display. Save positions to keep the new arrangement.
 
 ## Config
 

@@ -202,6 +202,20 @@ fn write<T>(cx: &mut App, edit: impl FnOnce(&mut DocumentMut) -> Result<T, Strin
     Ok(out)
 }
 
+pub(crate) fn save_positions(cx: &mut App, positions: &[(usize, f32, f32)]) -> Result<(), String> {
+    let expected = cx.global::<AppState>().config.panels.clone();
+    write(cx, |doc| {
+        if config::parse(&doc.to_string())?.panels != expected {
+            return Err("Panels changed on disk. Reload before saving positions.".into());
+        }
+        for &(i, x, y) in positions {
+            set(doc, Scope::Panel(i), "x", Some(f64::from(x).into()))?;
+            set(doc, Scope::Panel(i), "y", Some(f64::from(y).into()))?;
+        }
+        Ok(())
+    })
+}
+
 fn to_value(kind: Kind, text: &str) -> Result<Option<Value>, String> {
     let trimmed = text.trim();
     if trimmed.is_empty() {

@@ -8,6 +8,7 @@ mod source;
 mod text_input;
 mod theme;
 mod widget;
+mod workspace;
 
 use std::{path::PathBuf, time::{Duration, SystemTime}};
 
@@ -24,7 +25,7 @@ use panel::Panel;
 use settings::{Page, Settings};
 use theme::Theme;
 
-actions!(telltale, [Quit, OpenSettings, OpenConfig, Reload, Ask, CloseWindow]);
+actions!(telltale, [Quit, OpenSettings, OpenConfig, Reload, Ask, CloseWindow, SaveLayout, ArrangePanels, HideDashboard]);
 
 pub struct AppState {
     pub path: PathBuf,
@@ -131,10 +132,10 @@ fn close(window: Option<WindowHandle<Panel>>, cx: &mut App) {
 fn open_panel(index: usize, cfg: PanelConfig, replaces: Option<WindowHandle<Panel>>, cx: &mut App) {
     let screen = cx.primary_display().map(|display| display.bounds()).unwrap_or_default();
     let width = px(cfg.width);
-    let origin = point(
-        cfg.x.map_or(screen.right() - (width + px(16.0)) * (index + 1) as f32, px),
-        cfg.y.map_or(screen.top() + px(56.0), px),
-    );
+    let screens: Vec<_> = cx.displays().iter().map(|display| display.bounds()).collect();
+    let origin = workspace::origin(&cfg, index, screen, &screens);
+    // Keep the live widget entities (including history) across a window replacement.
+    let existing = replaces.and_then(|handle| handle.entity(cx).ok());
     let floating = cfg.floating;
     let translucent = cx.global::<Theme>().opacity < 1.0;
     let theme = &cx.global::<AppState>().config.theme;
@@ -157,13 +158,18 @@ fn open_panel(index: usize, cfg: PanelConfig, replaces: Option<WindowHandle<Pane
     };
     let opening = cx.open_window(options, move |window, cx| {
         set_window_border(window, border, radius);
-        cx.new(|cx| Panel::new(index, cfg, cx))
+        if let Some(panel) = existing {
+            panel.update(cx, |panel, cx| panel.set_config(cfg, cx));
+            panel
+        } else {
+            cx.new(|cx| Panel::new(index, cfg, cx))
+        }
     });
     cx.spawn(async move |cx| {
         let opened = opening.await;
         cx.update(|cx| {
             // Close the window being replaced only now, so the app never has zero windows.
-            close(replaces, cx);
+            if opened.is_ok() { close(replaces, cx); }
             match opened {
                 Ok(window) => {
                     if let Some(slot) = cx.global_mut::<AppState>().panels.get_mut(index) {
@@ -330,12 +336,19 @@ fn main() {
 
         text_input::TextInput::bind_keys(cx);
         cx.bind_keys([
+            KeyBinding::new("cmd-alt-s", SaveLayout, None),
+            KeyBinding::new("cmd-alt-r", ArrangePanels, None),
+            KeyBinding::new("cmd-h", HideDashboard, None),
             KeyBinding::new("cmd-q", Quit, None),
             KeyBinding::new("cmd-,", OpenSettings, None),
             KeyBinding::new("cmd-r", Reload, None),
             KeyBinding::new("cmd-k", Ask, None),
             KeyBinding::new("cmd-w", CloseWindow, None),
         ]);
+        cx.on_action(|_: &SaveLayout, cx| cx.defer(workspace::save));
+        cx.on_action(|_: &ArrangePanels, cx| cx.defer(|cx| workspace::arrange(cx, false)));
+        cx.on_action(|_: &HideDashboard, cx| cx.hide());
+        cx.observe_displays(|_, cx| cx.defer(|cx| workspace::arrange(cx, true))).detach();
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_action(|_: &Reload, cx| reload(cx));
         cx.on_action(|_: &Ask, cx| open_chat(cx));
@@ -355,6 +368,9 @@ fn main() {
                 MenuItem::action("Open Config File", OpenConfig),
                 MenuItem::action("Reload Config", Reload),
                 MenuItem::separator(),
+                MenuItem::action("Save Panel Positions", SaveLayout),
+                MenuItem::action("Arrange Panels", ArrangePanels),
+                MenuItem::action("Hide Telltale", HideDashboard),
                 MenuItem::action("Close Window", CloseWindow),
                 MenuItem::action("Quit Telltale", Quit),
             ],
