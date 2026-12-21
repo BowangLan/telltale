@@ -37,6 +37,8 @@ pub struct Widget {
     history: VecDeque<f64>,
     error: Option<SharedString>,
     loaded: bool,
+    /// Set by the panel: the header's line already sits above the first grid row.
+    pub first_row: bool,
     _task: Task<()>,
 }
 
@@ -55,6 +57,7 @@ impl Widget {
             history: VecDeque::new(),
             error: None,
             loaded: false,
+            first_row: false,
             _task: task,
         }
     }
@@ -441,7 +444,7 @@ impl Render for Widget {
                     .pt(px(8.0))
                     .pb(px(2.0))
                     .px(px(PAD))
-                    .border_t_1()
+                    .when(!self.first_row, |el| el.border_t_1())
                     .border_color(th.border)
                     .text_size(px(TEXT_XS))
                     .font_weight(FontWeight::MEDIUM)

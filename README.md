@@ -11,7 +11,7 @@ The config lives at `~/.config/telltale/config.toml` (override with `TELLTALE_CO
 | Shortcut | Action |
 |---|---|
 | ⌘K | Open the assistant: describe a view and `claude` or `codex` writes it into the config |
-| ⌘, | Open Settings: theme, colors, assistant, and every panel and widget. Edits are written into the config file, keeping its comments, and apply at once. A panel's **Edit** button opens its page |
+| ⌘, | Open Settings: theme, colors, assistant, and every panel and widget. Edits are written into the config file, keeping its comments, and apply at once. A panel's pencil button opens its page |
 | ⌘R | Reload the config |
 | ⌘W | Close the focused window |
 

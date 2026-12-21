@@ -37,6 +37,23 @@ pub struct AppState {
 
 impl Global for AppState {}
 
+/// Icons are compiled in, so the binary needs no files beside it.
+struct Assets;
+
+impl gpui::AssetSource for Assets {
+    fn load(&self, path: &str) -> gpui::Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        Ok(match path {
+            "icons/edit.svg" => Some(include_bytes!("../assets/icons/edit.svg").as_slice().into()),
+            "icons/ask.svg" => Some(include_bytes!("../assets/icons/ask.svg").as_slice().into()),
+            _ => None,
+        })
+    }
+
+    fn list(&self, _path: &str) -> gpui::Result<Vec<SharedString>> {
+        Ok(vec![])
+    }
+}
+
 fn config_path() -> PathBuf {
     std::env::var_os("TELLTALE_CONFIG").map(PathBuf::from).unwrap_or_else(|| {
         PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/telltale/config.toml")
@@ -295,7 +312,7 @@ fn main() {
         }
     }
 
-    application().run(move |cx: &mut App| {
+    application().with_assets(Assets).run(move |cx: &mut App| {
         cx.set_global(Theme::new(&Default::default(), true));
         cx.set_global(AppState {
             path,
