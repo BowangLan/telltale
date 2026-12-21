@@ -11,6 +11,7 @@ use std::{
 };
 
 const HELP: &str = "telltale                         Open your saved dashboard
+telltale run [--title NAME] [--project NAME] [--progress FILE] [--quiet-after 60s] [--notify] -- PROGRAM [ARGS]
 telltale serve [--stdio]         Start a local server or a private child session
 telltale publish                 Relay JSON Lines in one session
 telltale chart|text|bar|ring|gauge|rows|table [options]
@@ -24,6 +25,7 @@ By default the viewer stays in the foreground after input ends.";
 
 pub fn dispatch(args: &[String]) -> Result<(), String> {
     match args[0].as_str() {
+        "run" => std::process::exit(crate::job::run(&args[1..])?),
         "serve" if args.get(1).is_some_and(|v| v == "--stdio") && args.len() == 2 => {
             crate::publish::stdio();
             return Ok(());

@@ -104,6 +104,7 @@ pub struct Live {
     selection: Option<usize>,
     session: Option<u64>,
     count: u64,
+    compact: bool,
     pinned: bool,
     received: bool,
     ended: Option<Instant>,
@@ -134,6 +135,7 @@ impl Live {
             selection: None,
             session: None,
             count: 0,
+            compact: false,
             pinned: false,
             received: false,
             ended: None,
@@ -250,6 +252,16 @@ impl Render for Live {
                     },
                 )),
             )
+            .child(
+                control("compact", if self.compact { "Expand" } else { "Fold" }).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.compact = !this.compact;
+                        let height = if this.compact { 66.0 } else { this.spec.height };
+                        window.resize(size(window.viewport_size().width, px(height)));
+                        cx.notify();
+                    }),
+                ),
+            )
             .child(control("close", "Close").on_click(|_, win, _| win.remove_window()));
         let dot = if self.ended.is_some() {
             th.muted
@@ -268,7 +280,17 @@ impl Render for Live {
             .text_size(px(11.))
             .text_color(th.muted)
             .child(div().size(px(6.)).rounded_full().bg(dot))
-            .child(self.status.clone())
+            .child(div().flex_1().min_w_0().truncate().child(
+                if self.compact && self.spec.view == View::Text {
+                    self.widget
+                        .read(cx)
+                        .first_line()
+                        .unwrap_or(&self.status)
+                        .to_owned()
+                } else {
+                    self.status.clone()
+                },
+            ))
             .children(self.session.map(|id| format!("· Session {}", id + 1)));
         div()
             .size_full()
@@ -280,16 +302,18 @@ impl Render for Live {
             .text_size(px(12.))
             .line_height(px(16.))
             .child(header)
-            .child(
-                div()
-                    .id("body")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .py(px(6.))
-                    .when(self.received, |d| d.child(self.widget.clone())),
-            )
-            .when(!self.choices.is_empty(), |root| {
+            .when(!self.compact, |root| {
+                root.child(
+                    div()
+                        .id("body")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .py(px(6.))
+                        .when(self.received, |d| d.child(self.widget.clone())),
+                )
+            })
+            .when(!self.compact && !self.choices.is_empty(), |root| {
                 root.child(div().flex().flex_wrap().px(px(10.)).gap(px(4.)).children(
                     self.choices.iter().enumerate().map(|(i, label)| {
                         div()
