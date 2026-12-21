@@ -5,7 +5,7 @@
 **A native desktop dashboard for your shell commands.**
 
 Turn output from a private or shared command into a ring, gauge, chart, bar, table or list,<br>
-in floating macOS panels. No plugins and no scripting API: if a shell can print it, Telltale can show it.
+in floating macOS panels. If a shell can print it, Telltale can show it.
 
 [![Rust](https://img.shields.io/badge/rust-2024_edition-orange?logo=rust)](https://www.rust-lang.org)
 [![Platform](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](#)
@@ -62,6 +62,8 @@ printf 'Preparing\nUploading\nWaiting\n' | telltale text --close-after 10s
 All seven view names work. Plain text, rows and tables retain a bounded tail. Numeric views accept a new reading per line. A chart keeps the first value of each reading. Use `--samples` to change history, `--width` and `--height` for sizing, or `--help` for options. Invalid UTF-8 and lines over 64 KiB are skipped with diagnostics.
 
 The viewer stays in the foreground after input ends. Pin overrides auto-dismiss for this session. Close releases the pipe and can interrupt its writer. Follow a log file with `tail -f` when the original job must run independently. End of input says nothing about the writer's exit status.
+
+[Save a reusable layout](docs/layouts.md) with `--save-layout FILE`. Feed it a new stream or bind it to a named dashboard source.
 
 [Watch a job](docs/jobs.md) with `telltale run -- PROGRAM` to track its actual exit status while keeping terminal output intact.
 

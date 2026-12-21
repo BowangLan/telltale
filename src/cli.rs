@@ -14,7 +14,10 @@ const HELP: &str = "telltale                         Open your saved dashboard
 telltale run [--title NAME] [--project NAME] [--progress FILE] [--quiet-after 60s] [--notify] -- PROGRAM [ARGS]
 telltale serve [--stdio]         Start a local server or a private child session
 telltale publish                 Relay JSON Lines in one session
+telltale layout FILE [options]   Reuse a layout on new input
+telltale bind FILE SOURCE        Print a dashboard panel as TOML
 telltale chart|text|bar|ring|gauge|rows|table [options]
+  --theme dark|light|system  --save-layout FILE
   --title NAME  --width PX  --height PX  --close-after 10s
   --format jsonl --field KEY     Select one field per input object
   --samples N                    Chart history or text tail length
@@ -25,6 +28,16 @@ By default the viewer stays in the foreground after input ends.";
 
 pub fn dispatch(args: &[String]) -> Result<(), String> {
     match args[0].as_str() {
+        "bind" => {
+            let [_, path, source] = args else {
+                return Err("usage: telltale bind FILE SOURCE".into());
+            };
+            print!(
+                "{}",
+                crate::layout::bind(&crate::layout::load(path)?, source)?
+            );
+            return Ok(());
+        }
         "run" => std::process::exit(crate::job::run(&args[1..])?),
         "serve" if args.get(1).is_some_and(|v| v == "--stdio") && args.len() == 2 => {
             crate::publish::stdio();
@@ -65,21 +78,33 @@ pub fn duration(s: &str) -> Result<Duration, String> {
 }
 
 fn parse(args: &[String]) -> Result<Spec, String> {
-    let view: View = serde_json::from_value(args[0].clone().into())
-        .map_err(|_| format!("unknown view {:?}. Try --help", args[0]))?;
-    let mut s = Spec::new(view);
-    for pair in args[1..].chunks(2) {
+    let (mut s, flags) = if args[0] == "layout" {
+        let path = args.get(1).ok_or("usage: telltale layout FILE [options]")?;
+        (crate::layout::load(path)?, &args[2..])
+    } else {
+        let view: View = serde_json::from_value(args[0].clone().into())
+            .map_err(|_| format!("unknown view {:?}. Try --help", args[0]))?;
+        (Spec::new(view), &args[1..])
+    };
+    let view = s.view;
+    let mut save = None;
+    for pair in flags.chunks(2) {
         let [key, v] = pair else {
             return Err(format!("missing value for {}", pair[0]));
         };
         let invalid = || format!("invalid value for {key}");
         match key.as_str() {
+            "--theme" => s.theme = v.clone(),
+            "--save-layout" if save.is_none() => save = Some(v),
             "--title" => s.title = v.clone(),
             "--width" => s.width = v.parse().map_err(|_| invalid())?,
             "--height" => s.height = v.parse().map_err(|_| invalid())?,
             "--close-after" => s.close_after = Some(duration(v)?),
             "--format" if v == "jsonl" => s.format = Format::Jsonl,
-            "--format" if v == "text" => s.format = Format::Text,
+            "--format" if v == "text" => {
+                s.format = Format::Text;
+                s.field = None;
+            }
             "--field" => s.field = Some(v.clone()),
             "--unit"
                 if matches!(
@@ -104,6 +129,9 @@ fn parse(args: &[String]) -> Result<Spec, String> {
         }
     }
     s.validate()?;
+    if let Some(path) = save {
+        crate::layout::save(&s, path)?;
+    }
     Ok(s)
 }
 

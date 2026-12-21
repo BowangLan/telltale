@@ -2,6 +2,7 @@ mod chat;
 mod cli;
 mod live;
 mod job;
+mod layout;
 mod publish;
 mod config;
 mod panel;

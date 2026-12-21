@@ -103,7 +103,7 @@ impl Default for PanelConfig {
     }
 }
 
-#[derive(Deserialize, Clone, Copy, PartialEq, Debug, Default)]
+#[derive(serde::Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum View {
     #[default]
@@ -116,7 +116,7 @@ pub enum View {
     Text,
 }
 
-#[derive(Deserialize, Clone, Copy, Default, PartialEq, Debug)]
+#[derive(serde::Serialize, Deserialize, Clone, Copy, Default, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Format {
     #[default]
