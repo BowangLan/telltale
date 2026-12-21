@@ -120,12 +120,48 @@ A source starts with its first widget. Later widgets get the last reading immedi
 
 Use a unique nonempty `id` and a nonempty `command`. The same interval and stream rules apply to named and inline commands. Put those keys on the source when sharing it. Invalid references, duplicate IDs and mixed inputs reject the reload.
 
+### Structured readings
+
+A named source can publish a JSON object. Set `format = "json"` for one object per poll, or use `format = "jsonl"` with `stream = true` for one object per stdout line. The default is `"text"`. The source parses each reading once. Widgets select a top-level key with `field`.
+
+```toml
+[[source]]
+id = "sync"
+format = "jsonl"
+stream = true
+command = '''
+printf '%s\n' '{"completed":12,"rate":3.5}'
+sleep 1
+printf '%s\n' '{"completed":17,"rate":5}'
+'''
+
+[[panel]]
+title = "Sync"
+
+[[panel.widget]]
+source = "sync"
+field = "completed"
+view = "bar"
+max = 20
+
+[[panel.widget]]
+source = "sync"
+field = "rate"
+view = "chart"
+unit = " records/s"
+```
+
+Use a number, boolean, string or flat array of those values. An array becomes one line per item, so the same field can drive a ring and a stacked bar. A missing, null or unsupported value only affects widgets that select it. A malformed object reports an error to all subscribers until the next valid reading. Structured values are display data and never execute as shell commands.
+
+The starter RAM panel uses one memory sample every three seconds for seven widgets. Existing config files stay untouched. See [default.toml](default.toml) for the source and its views.
+
 ### Widget keys
 
 | Key | Default | Meaning |
 |---|---|---|
 | `view` | `"rows"` | One of the views below |
 | `source` | | Reference a shared command by ID. Use either `source` or `command` |
+| `field` | | Required for structured sources. Select a top-level JSON key |
 | `command` | | Run with `/bin/sh -c`. Use `'''…'''` for multi-line commands so backslashes stay literal |
 | `interval` | `2` | Seconds between runs. `0` runs once |
 | `stream` | `false` | The command keeps running and every line it prints is a new reading (`interval` is ignored) |

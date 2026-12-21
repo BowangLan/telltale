@@ -23,6 +23,32 @@ default = "claude"   # claude | codex
 
 # ── RAM ────────────────────────────────────────────────────────────────
 
+# One JSON object per poll. For a live JSON Lines command use format = "jsonl"
+# and stream = true instead. Each widget selects one top-level field.
+[[source]]
+id = "memory"
+format = "json"
+interval = 3
+command = '''
+export LC_ALL=C
+total=$(sysctl -n hw.memsize) || exit 1
+stats=$(vm_stat) || exit 1
+pressure=$(memory_pressure | awk '/free percentage/ {print 100-$5}')
+swap=$(sysctl -n vm.swapusage | awk '/used/ {printf "%.2f", $6/1024}')
+printf '%s\n' "$stats" | awk -v t="$total" -v pressure="$pressure" -v swap="$swap" '
+  /page size of/ {ps=$8} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5}
+  /Anonymous pages/ {an=$3} /Pages purgeable/ {p=$3} /Pages free/ {f=$3}
+  END {
+    if (ps <= 0 || t <= 0) exit 1
+    g=ps/1073741824; pct=ps*100/t; app=an-p; used=app+w+c
+    printf "{\"parts\":[%.2f,%.2f,%.2f],", app*pct, w*pct, c*pct
+    printf "\"usage\":%.2f,\"used\":\"%.2f GB\",", used*pct, used*g
+    printf "\"legend\":[\"%.2f GB\",\"%.2f GB\",\"%.2f GB\"],", app*g, w*g, c*g
+    printf "\"pressure\":%s,", (length(pressure) ? pressure : "null")
+    printf "\"details\":[\"%.2f GB\",\"%s\",\"%s\"]}\n", f*g, (length(swap) ? swap " GB" : "—"), (length(pressure) ? pressure "%" : "—")
+  }'
+'''
+
 [[panel]]
 title = "RAM"
 width = 280
@@ -32,79 +58,53 @@ columns = 2
 [[panel.widget]]
 view = "gauge"
 label = "Pressure"
-command = "memory_pressure | awk '/free percentage/ {print 100-$5}'"
+source = "memory"
+field = "pressure"
 thresholds = [50, 80]
-interval = 3
 
 [[panel.widget]]
 view = "ring"
 label = "Used"
 unit = "%"
-interval = 3
-command = '''
-vm_stat | awk -v t=$(sysctl -n hw.memsize) '
-  /page size of/ {ps=$8} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5}
-  /Anonymous pages/ {an=$3} /Pages purgeable/ {p=$3}
-  END {printf "%.1f\n%.1f\n%.1f\n", (an-p)*ps*100/t, w*ps*100/t, c*ps*100/t}'
-'''
+source = "memory"
+field = "parts"
 
 [[panel.widget]]
 view = "chart"
 title = "Usage history"
 span = 2
 max = 100
-interval = 2
-command = '''
-vm_stat | awk -v t=$(sysctl -n hw.memsize) '
-  /page size of/ {ps=$8} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5}
-  /Anonymous pages/ {an=$3} /Pages purgeable/ {p=$3}
-  END {printf "%.1f", (an-p+w+c)*ps*100/t}'
-'''
+source = "memory"
+field = "usage"
 
 [[panel.widget]]
 view = "rows"
 title = "Details"
 span = 2
-interval = 3
-command = '''
-vm_stat | awk '
-  /page size of/ {ps=$8} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5}
-  /Anonymous pages/ {an=$3} /Pages purgeable/ {p=$3}
-  END {printf "Used\t%.2f GB", (an-p+w+c)*ps/1073741824}'
-'''
+label = "Used"
+source = "memory"
+field = "used"
 
 [[panel.widget]]
 view = "bar"
 span = 2
-interval = 3
-command = '''
-vm_stat | awk -v t=$(sysctl -n hw.memsize) '
-  /page size of/ {ps=$8} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5}
-  /Anonymous pages/ {an=$3} /Pages purgeable/ {p=$3}
-  END {printf "%.1f\n%.1f\n%.1f\n", (an-p)*ps*100/t, w*ps*100/t, c*ps*100/t}'
-'''
+source = "memory"
+field = "parts"
 
 [[panel.widget]]
 view = "rows"
 span = 2
 legend = true
-interval = 3
-command = '''
-vm_stat | awk '
-  /page size of/ {ps=$8} /Pages wired/ {w=$4} /occupied by compressor/ {c=$5}
-  /Anonymous pages/ {an=$3} /Pages purgeable/ {p=$3}
-  END {g=1073741824; printf "App\t%.2f GB\nWired\t%.2f GB\nCompressed\t%.2f GB\n", (an-p)*ps/g, w*ps/g, c*ps/g}'
-'''
+labels = ["App", "Wired", "Compressed"]
+source = "memory"
+field = "legend"
 
 [[panel.widget]]
 view = "rows"
 span = 2
-interval = 3
-command = '''
-vm_stat | awk '/page size of/ {ps=$8} /Pages free/ {f=$3} END {printf "Free\t%.2f GB\n", f*ps/1073741824}'
-sysctl -n vm.swapusage | awk '{printf "Swap\t%.2f GB\n", $6/1024}'
-memory_pressure | awk '/free percentage/ {printf "Memory pressure\t%d%%\n", 100-$5}'
-'''
+labels = ["Free", "Swap", "Memory pressure"]
+source = "memory"
+field = "details"
 
 [[panel.widget]]
 view = "table"
