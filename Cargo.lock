@@ -4836,6 +4836,8 @@ dependencies = [
  "anyhow",
  "gpui",
  "gpui_platform",
+ "objc2 0.6.5",
+ "raw-window-handle",
  "serde",
  "smol",
  "toml 1.2.3+spec-1.1.0",

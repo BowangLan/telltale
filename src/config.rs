@@ -24,6 +24,8 @@ pub struct ThemeConfig {
     pub mono: String,
     /// Panel background opacity; below 1.0 the desktop blurs through.
     pub opacity: f32,
+    /// macOS window frame around panels: rounded corners, hairline border, shadow.
+    pub border: bool,
     /// Series colors, in fixed order.
     pub palette: Vec<String>,
     /// Token overrides: background, raised, foreground, muted, border, track, hover, good, warn, bad.
@@ -39,6 +41,7 @@ impl Default for ThemeConfig {
             font: ".SystemUIFont".into(),
             mono: "Menlo".into(),
             opacity: 0.88,
+            border: true,
             palette: vec![],
             colors: HashMap::new(),
         }

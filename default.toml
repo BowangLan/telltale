@@ -4,6 +4,7 @@
 mode = "dark"        # dark | light | system
 opacity = 0.88       # below 1.0 the desktop blurs through
 radius = 8
+border = true        # macOS window frame (corners, hairline, shadow); false = plain rectangle
 # accent = "#338ced"
 # palette = ["#338ced", "#e76624", "#00a888"]
 # [theme.colors]     # background, raised, foreground, muted, border, track, hover, good, warn, bad

@@ -71,13 +71,17 @@ pub fn reload(cx: &mut App) {
 }
 
 fn sync_panels(configs: Vec<PanelConfig>, cx: &mut App) {
+    let border = cx.global::<AppState>().config.theme.border;
     let mut slots = std::mem::take(&mut cx.global_mut::<AppState>().panels);
     slots.resize(slots.len().max(configs.len()), None);
     for (i, slot) in slots.iter_mut().enumerate() {
         let cfg = configs.get(i).cloned();
         let reused = match (&slot, &cfg) {
             (Some((window, floating)), Some(cfg)) if *floating == cfg.floating => window
-                .update(cx, |panel, _, cx| panel.set_config(cfg.clone(), cx))
+                .update(cx, |panel, window, cx| {
+                    set_window_border(window, border);
+                    panel.set_config(cfg.clone(), cx)
+                })
                 .is_ok(),
             _ => false,
         };
@@ -109,6 +113,7 @@ fn open_panel(index: usize, cfg: PanelConfig, replaces: Option<WindowHandle<Pane
     );
     let floating = cfg.floating;
     let translucent = cx.global::<Theme>().opacity < 1.0;
+    let border = cx.global::<AppState>().config.theme.border;
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             origin,
@@ -125,7 +130,10 @@ fn open_panel(index: usize, cfg: PanelConfig, replaces: Option<WindowHandle<Pane
         },
         ..Default::default()
     };
-    let opening = cx.open_window(options, move |_, cx| cx.new(|cx| Panel::new(cfg, cx)));
+    let opening = cx.open_window(options, move |window, cx| {
+        set_window_border(window, border);
+        cx.new(|cx| Panel::new(cfg, cx))
+    });
     cx.spawn(async move |cx| {
         let opened = opening.await;
         cx.update(|cx| {
@@ -143,6 +151,35 @@ fn open_panel(index: usize, cfg: PanelConfig, replaces: Option<WindowHandle<Pane
     })
     .detach();
 }
+
+/// GPUI always makes macOS windows titled, and AppKit draws rounded corners, a
+/// hairline border and a shadow around titled windows. Dropping the titled bit
+/// makes the panel a plain rectangle.
+#[cfg(target_os = "macos")]
+fn set_window_border(window: &gpui::Window, on: bool) {
+    use objc2::{msg_send, runtime::{AnyObject, Bool}};
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    const TITLED: usize = 1;
+    let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
+    unsafe {
+        let view = handle.ns_view.as_ptr().cast::<AnyObject>();
+        let ns_window: *mut AnyObject = msg_send![view, window];
+        if ns_window.is_null() {
+            return;
+        }
+        let mask: usize = msg_send![ns_window, styleMask];
+        let want = if on { mask | TITLED } else { mask & !TITLED };
+        // Changing the mask costs the window key status, so only when it differs.
+        if want != mask {
+            let _: () = msg_send![ns_window, setStyleMask: want];
+            let _: () = msg_send![ns_window, setHasShadow: Bool::new(on)];
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn set_window_border(_: &gpui::Window, _: bool) {}
 
 pub fn open_chat(cx: &mut App) {
     if let Some(window) = cx.global::<AppState>().chat

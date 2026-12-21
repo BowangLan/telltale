@@ -12,6 +12,10 @@ smol = "2"
 toml = "1.2.3"
 unicode-segmentation = "1.14.0"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+raw-window-handle = "0.6"
+
 [features]
 # Dev only: TELLTALE_SNAPSHOT=<dir> saves a PNG of every window a few seconds after launch.
 snapshot = ["gpui/test-support", "gpui_platform/test-support", "dep:anyhow"]
