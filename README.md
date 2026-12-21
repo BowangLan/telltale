@@ -150,6 +150,8 @@ stream = true
 command = "ping -i 1 1.1.1.1 | awk -F'time=' '/time=/ {print $2+0; fflush()}'"
 ```
 
+A nonzero shell exit reports an error even when the command printed output. Polling retries on the next interval. A stream stops at EOF and keeps its last reading on success. On failure the widget shows the exit status and the first diagnostic from the beginning of stderr.
+
 Commands that pipe into `awk`, `sed` or `grep` in `stream` mode must flush each line (`fflush()`, `sed -l`, `grep --line-buffered`).
 
 ## Development

@@ -1,6 +1,7 @@
 mod chat;
 mod config;
 mod panel;
+mod runner;
 mod settings;
 mod text_input;
 mod theme;

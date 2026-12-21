@@ -3,20 +3,14 @@
 use std::{
     collections::VecDeque,
     f32::consts::{PI, TAU},
-    process::Stdio,
     time::{Duration, Instant},
 };
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, AsyncApp, Bounds, ContentMask, Context, FontWeight,
+    Animation, AnimationExt as _, AnyElement, Bounds, ContentMask, Context, FontWeight,
     Hsla, LineCap, LineJoin, Path, PathBuilder, PathStyle, Pixels, Point, SharedString,
-    StrokeOptions, Task, WeakEntity, Window, canvas, div, fill, point, prelude::*, px,
+    StrokeOptions, Task, Window, canvas, div, fill, point, prelude::*, px,
     pulsating_between, relative, size,
-};
-use smol::{
-    io::{AsyncBufReadExt, BufReader},
-    process::Command,
-    stream::StreamExt,
 };
 
 use crate::{
@@ -46,7 +40,11 @@ impl Widget {
     pub fn new(cfg: WidgetConfig, cx: &mut Context<Self>) -> Self {
         let run_cfg = cfg.clone();
         // Dropping the widget drops this task, which kills the child process.
-        let task = cx.spawn(async move |this, cx| run(run_cfg, this, cx).await);
+        let task = cx.spawn(async move |this, cx| {
+            crate::runner::run(&run_cfg.command, run_cfg.interval, run_cfg.stream, |reading| {
+                this.update(cx, |w, cx| w.apply(reading, cx)).ok();
+            }).await;
+        });
         Self {
             cfg,
             rows: vec![],
@@ -452,51 +450,6 @@ impl Render for Widget {
                     .child(title.to_uppercase())
             }))
             .child(body)
-    }
-}
-
-async fn run(cfg: WidgetConfig, this: WeakEntity<Widget>, cx: &mut AsyncApp) {
-    let shell = || {
-        let mut command = Command::new("/bin/sh");
-        command.arg("-c").arg(&cfg.command).stdin(Stdio::null()).kill_on_drop(true);
-        command
-    };
-    if cfg.stream {
-        let mut child = match shell().stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
-            Ok(child) => child,
-            Err(error) => {
-                this.update(cx, |w, cx| w.apply(Err(error.to_string()), cx)).ok();
-                return;
-            }
-        };
-        let Some(stdout) = child.stdout.take() else { return };
-        let mut lines = BufReader::new(stdout).lines();
-        while let Some(Ok(line)) = lines.next().await {
-            if this.update(cx, |w, cx| w.apply(Ok(line), cx)).is_err() {
-                return;
-            }
-        }
-        this.update(cx, |w, cx| w.apply(Err("stream ended".into()), cx)).ok();
-        return;
-    }
-    loop {
-        let result = match shell().output().await {
-            Ok(out) if out.status.success() || !out.stdout.is_empty() => {
-                Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-            }
-            Ok(out) => Err(String::from_utf8_lossy(&out.stderr)
-                .lines()
-                .next()
-                .map(str::to_string)
-                .unwrap_or_else(|| format!("{}", out.status))),
-            Err(error) => Err(error.to_string()),
-        };
-        if this.update(cx, |w, cx| w.apply(result, cx)).is_err() || cfg.interval <= 0.0 {
-            return;
-        }
-        cx.background_executor()
-            .timer(Duration::from_secs_f32(cfg.interval.max(0.1)))
-            .await;
     }
 }
 
