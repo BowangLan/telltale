@@ -47,6 +47,8 @@ cargo run --release
 
 On first run Telltale writes a starter config to `~/.config/telltale/config.toml` (set `TELLTALE_CONFIG=/path/to/file` to use another file) and opens a RAM panel and a System panel. Edit the file, or press <kbd>⌘</kbd><kbd>,</kbd>, and the dashboard updates when you save.
 
+For script-controlled windows and explicit choices, see the [local publishing protocol](docs/publishing.md).
+
 ### Temporary panels
 
 With the release binary on your path, pipe one reading per line into a floating window. These commands leave your saved configuration alone.
