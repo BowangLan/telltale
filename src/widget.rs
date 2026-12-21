@@ -1,4 +1,4 @@
-//! One widget = one shell command + one built-in view of its output.
+//! A widget renders readings from a private or shared source.
 
 use std::{
     collections::VecDeque,
@@ -7,14 +7,15 @@ use std::{
 };
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, Bounds, ContentMask, Context, FontWeight,
+    Animation, AnimationExt as _, AnyElement, Bounds, ContentMask, Context, Entity, FontWeight,
     Hsla, LineCap, LineJoin, Path, PathBuilder, PathStyle, Pixels, Point, SharedString,
-    StrokeOptions, Task, Window, canvas, div, fill, point, prelude::*, px,
+    StrokeOptions, Subscription, Window, canvas, div, fill, point, prelude::*, px,
     pulsating_between, relative, size,
 };
 
 use crate::{
     config::{View, WidgetConfig},
+    source::Source,
     theme::{PAD, ROW, TEXT_XS, Theme},
 };
 
@@ -33,19 +34,26 @@ pub struct Widget {
     loaded: bool,
     /// Set by the panel: the header's line already sits above the first grid row.
     pub first_row: bool,
-    _task: Task<()>,
+    _source: Entity<Source>,
+    _subscription: Subscription,
+    settle: f32,
 }
 
 impl Widget {
     pub fn new(cfg: WidgetConfig, cx: &mut Context<Self>) -> Self {
-        let run_cfg = cfg.clone();
-        // Dropping the widget drops this task, which kills the child process.
-        let task = cx.spawn(async move |this, cx| {
-            crate::runner::run(&run_cfg.command, run_cfg.interval, run_cfg.stream, |reading| {
-                this.update(cx, |w, cx| w.apply(reading, cx)).ok();
-            }).await;
+        let input = &cfg.input;
+        let settle = if input.interval > 0.0 && !input.stream {
+            SETTLE.min(input.interval)
+        } else {
+            SETTLE
+        };
+        let source = Source::acquire(input.clone(), cx);
+        let subscription = cx.subscribe(&source, |widget, _, reading, cx| {
+            widget.apply(reading.clone(), cx);
         });
-        Self {
+        // A one-shot source may already have finished before a second window opens.
+        let latest = source.read(cx).latest.clone();
+        let mut widget = Self {
             cfg,
             rows: vec![],
             raw: String::new(),
@@ -56,8 +64,14 @@ impl Widget {
             error: None,
             loaded: false,
             first_row: false,
-            _task: task,
+            _source: source,
+            _subscription: subscription,
+            settle,
+        };
+        if let Some(reading) = latest {
+            widget.apply(reading, cx);
         }
+        widget
     }
 
     fn apply(&mut self, result: Result<String, String>, cx: &mut Context<Self>) {
@@ -87,17 +101,9 @@ impl Widget {
         cx.notify();
     }
 
-    fn settle(&self) -> f32 {
-        if self.cfg.interval > 0.0 && !self.cfg.stream {
-            SETTLE.min(self.cfg.interval)
-        } else {
-            SETTLE
-        }
-    }
-
     /// Eased 0..1 progress toward the latest reading.
     fn progress(&self) -> f32 {
-        let t = (self.changed.elapsed().as_secs_f32() / self.settle()).min(1.0);
+        let t = (self.changed.elapsed().as_secs_f32() / self.settle).min(1.0);
         1.0 - (1.0 - t).powi(3)
     }
 
@@ -397,7 +403,7 @@ impl Widget {
 impl Render for Widget {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let th = cx.global::<Theme>().clone();
-        if self.changed.elapsed().as_secs_f32() < self.settle() {
+        if self.changed.elapsed().as_secs_f32() < self.settle {
             window.request_animation_frame();
         }
         let body = if let Some(error) = &self.error {
@@ -645,6 +651,36 @@ pub fn rows(out: &str, cfg: &WidgetConfig) -> Vec<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "snapshot")]
+    #[gpui::test]
+    fn shared_readings_reach_live_and_late_widgets(cx: &mut gpui::TestAppContext) {
+        let config = crate::config::parse(r#"
+            [[source]]
+            id = "once"
+            command = "echo 42"
+            interval = 0
+            [[panel]]
+            [[panel.widget]]
+            view = "chart"
+            source = "once"
+        "#).unwrap();
+        let cfg = &config.panels[0].widgets[0];
+        let (first, source) = cx.update(|cx| {
+            cx.set_global(crate::source::Sources::default());
+            let first = cx.new(|cx| Widget::new(cfg.clone(), cx));
+            let source = Source::acquire(cfg.input.clone(), cx);
+            (first, source)
+        });
+        // Inject one event without depending on the test scheduler running a real shell.
+        source.update(cx, |source, cx| source.publish(Ok("42".into()), cx));
+        cx.update(|cx| {
+            let late = cx.new(|cx| Widget::new(cfg.clone(), cx));
+            for widget in [&first, &late] {
+                assert_eq!(widget.read(cx).history, [42.0]);
+            }
+        });
+    }
 
     #[test]
     fn numbers_from_one_line_or_many() {

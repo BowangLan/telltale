@@ -3,6 +3,7 @@ mod config;
 mod panel;
 mod runner;
 mod settings;
+mod source;
 mod text_input;
 mod theme;
 mod widget;
@@ -315,6 +316,7 @@ fn main() {
 
     application().with_assets(Assets).run(move |cx: &mut App| {
         cx.set_global(Theme::new(&Default::default(), true));
+        cx.set_global(source::Sources::default());
         cx.set_global(AppState {
             path,
             config: Config::default(),

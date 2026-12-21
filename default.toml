@@ -13,6 +13,14 @@ border = true        # macOS window frame (corners, hairline, shadow); false = f
 [agent]
 default = "claude"   # claude | codex
 
+# Optional shared input. Widgets in any panel can use source = "load"
+# in place of command, interval and stream.
+# [[source]]
+# id = "load"
+# command = "sysctl -n vm.loadavg | awk '{print $2}'"
+# interval = 5
+# stream = false
+
 # ── RAM ────────────────────────────────────────────────────────────────
 
 [[panel]]
