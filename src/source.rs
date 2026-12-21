@@ -8,6 +8,7 @@ use gpui::{App, Context, Entity, EventEmitter, Global, Task, WeakEntity, prelude
 use crate::{
     config::SourceConfig,
     runner::{self, Reading},
+    sample::Sample,
 };
 
 #[derive(Default)]
@@ -16,11 +17,11 @@ impl Global for Sources {}
 
 pub struct Source {
     config: SourceConfig,
-    pub latest: Option<Reading>,
+    pub latest: Option<Sample>,
     _task: Task<()>,
 }
 
-impl EventEmitter<Reading> for Source {}
+impl EventEmitter<Sample> for Source {}
 
 impl Source {
     pub fn acquire(config: SourceConfig, cx: &mut App) -> Entity<Self> {
@@ -58,8 +59,9 @@ impl Source {
     }
 
     pub(crate) fn publish(&mut self, reading: Reading, cx: &mut Context<Self>) {
-        self.latest = Some(reading.clone());
-        cx.emit(reading);
+        let sample = Sample::decode(self.config.format, reading);
+        self.latest = Some(sample.clone());
+        cx.emit(sample);
     }
 }
 
@@ -76,6 +78,7 @@ mod tests {
                 command: "echo 1".into(),
                 interval: 0.0,
                 stream: false,
+                format: crate::config::Format::Text,
             };
             let first = Source::acquire(spec.clone(), cx);
             let second = Source::acquire(spec.clone(), cx);

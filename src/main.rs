@@ -2,6 +2,7 @@ mod chat;
 mod config;
 mod panel;
 mod runner;
+mod sample;
 mod settings;
 mod source;
 mod text_input;

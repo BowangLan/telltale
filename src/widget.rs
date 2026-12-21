@@ -15,6 +15,7 @@ use gpui::{
 
 use crate::{
     config::{View, WidgetConfig},
+    sample::Sample,
     source::Source,
     theme::{PAD, ROW, TEXT_XS, Theme},
 };
@@ -48,8 +49,8 @@ impl Widget {
             SETTLE
         };
         let source = Source::acquire(input.clone(), cx);
-        let subscription = cx.subscribe(&source, |widget, _, reading, cx| {
-            widget.apply(reading.clone(), cx);
+        let subscription = cx.subscribe(&source, |widget, _, sample, cx| {
+            widget.apply(sample, cx);
         });
         // A one-shot source may already have finished before a second window opens.
         let latest = source.read(cx).latest.clone();
@@ -68,14 +69,14 @@ impl Widget {
             _subscription: subscription,
             settle,
         };
-        if let Some(reading) = latest {
-            widget.apply(reading, cx);
+        if let Some(sample) = latest {
+            widget.apply(&sample, cx);
         }
         widget
     }
 
-    fn apply(&mut self, result: Result<String, String>, cx: &mut Context<Self>) {
-        match result {
+    fn apply(&mut self, sample: &Sample, cx: &mut Context<Self>) {
+        match sample.select(self.cfg.field.as_deref()) {
             Err(error) => self.error = Some(error.into()),
             Ok(out) => {
                 self.error = None;
@@ -679,6 +680,46 @@ mod tests {
             for widget in [&first, &late] {
                 assert_eq!(widget.read(cx).history, [42.0]);
             }
+        });
+    }
+
+    #[cfg(feature = "snapshot")]
+    #[gpui::test]
+    fn a_missing_field_does_not_interrupt_another_chart(cx: &mut gpui::TestAppContext) {
+        let config = crate::config::parse(r#"
+            [[source]]
+            id = "sync"
+            command = "true"
+            format = "jsonl"
+            stream = true
+            [[panel]]
+            [[panel.widget]]
+            view = "chart"
+            source = "sync"
+            field = "rate"
+            [[panel.widget]]
+            view = "chart"
+            source = "sync"
+            field = "done"
+        "#).unwrap();
+        let widgets = &config.panels[0].widgets;
+        let (rate, done, source) = cx.update(|cx| {
+            cx.set_global(crate::source::Sources::default());
+            let rate = cx.new(|cx| Widget::new(widgets[0].clone(), cx));
+            let done = cx.new(|cx| Widget::new(widgets[1].clone(), cx));
+            let source = Source::acquire(widgets[0].input.clone(), cx);
+            (rate, done, source)
+        });
+        source.update(cx, |s, cx| s.publish(Ok(r#"{"rate":3}"#.into()), cx));
+        cx.update(|cx| {
+            assert_eq!(rate.read(cx).history, [3.0]);
+            assert!(done.read(cx).error.is_some());
+        });
+        source.update(cx, |s, cx| s.publish(Ok(r#"{"rate":4,"done":7}"#.into()), cx));
+        cx.update(|cx| {
+            assert_eq!(rate.read(cx).history, [3.0, 4.0]);
+            assert_eq!(done.read(cx).history, [7.0]);
+            assert!(done.read(cx).error.is_none());
         });
     }
 

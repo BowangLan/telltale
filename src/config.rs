@@ -116,6 +116,15 @@ pub enum View {
     Text,
 }
 
+#[derive(Deserialize, Clone, Copy, Default, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    #[default]
+    Text,
+    Json,
+    Jsonl,
+}
+
 #[derive(Deserialize, Clone, Default, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct SourceConfig {
@@ -125,6 +134,8 @@ pub struct SourceConfig {
     pub interval: f32,
     #[serde(default)]
     pub stream: bool,
+    #[serde(default)]
+    pub format: Format,
 }
 
 fn default_interval() -> f32 {
@@ -137,6 +148,8 @@ pub struct WidgetConfig {
     pub view: View,
     /// Named sources own their schedule. Options distinguish omitted keys from explicit defaults.
     pub source: Option<String>,
+    /// Top-level key in a JSON object.
+    pub field: Option<String>,
     /// Resolved before window creation. Panel equality also detects changes to shared inputs.
     #[serde(skip)]
     pub input: SourceConfig,
@@ -172,6 +185,7 @@ impl Default for WidgetConfig {
         Self {
             view: View::Rows,
             source: None,
+            field: None,
             input: SourceConfig::default(),
             command: None,
             interval: None,
@@ -211,6 +225,7 @@ impl WidgetConfig {
             command: command.clone(),
             interval,
             stream: self.stream.unwrap_or_default(),
+            format: Format::Text,
         })
     }
 }
@@ -232,11 +247,21 @@ pub fn parse(text: &str) -> Result<Config, String> {
         if sources.insert(source.id.as_str(), source).is_some() {
             return Err(format!("duplicate source {:?}", source.id));
         }
+        if source.format == Format::Jsonl && !source.stream {
+            return Err(format!("source {:?}: jsonl requires stream = true", source.id));
+        }
         validate_interval(source.interval).map_err(|e| format!("source {:?}: {e}", source.id))?;
     }
     for (i, panel) in config.panels.iter_mut().enumerate() {
         for (j, widget) in panel.widgets.iter_mut().enumerate() {
-            widget.input = widget.resolve(&sources).map_err(|e| format!("panel {}, widget {}: {e}", i + 1, j + 1))?;
+            let context = |e: String| format!("panel {}, widget {}: {e}", i + 1, j + 1);
+            widget.input = widget.resolve(&sources).map_err(context)?;
+            match (widget.input.format, widget.field.as_deref()) {
+                (Format::Text, None) => {}
+                (Format::Text, Some(_)) => return Err(context("field needs a JSON source".into())),
+                (_, Some(key)) if !key.trim().is_empty() => {}
+                _ => return Err(context("select a field from the JSON source".into())),
+            }
         }
     }
     Ok(config)
@@ -295,6 +320,18 @@ source = "load"
         assert!(parse(&SHARED.replace("id = \"load\"", "id = 'other'")).is_err());
         assert!(parse(&SHARED.replace("interval = 0", "interval = inf")).is_err());
         assert!(parse("[[panel]]\n[[panel.widget]]").is_err());
+    }
+
+    #[test]
+    fn field_and_source_format_must_agree() {
+        let selected = SHARED.replace("source = \"load\"", "source = 'load'\nfield = 'used'");
+        assert!(parse(&selected).is_err());
+        assert!(parse(&SHARED.replace("interval = 0", "format = 'json'")).is_err());
+        assert!(parse(&selected.replace("interval = 0", "format = 'json'")).is_ok());
+        let lines = selected.replace("interval = 0", "format = 'jsonl'");
+        assert!(parse(&lines).is_err());
+        assert!(parse(&lines.replace("format =", "stream = true\nformat =")).is_ok());
+        assert!(parse(&selected.replace("interval = 0", "format = 'invalid'")).is_err());
     }
 
     #[test]

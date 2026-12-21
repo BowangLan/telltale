@@ -716,6 +716,9 @@ impl Settings {
         if let Some(id) = &w.source {
             let control = div().pt(px(5.0)).child(id.clone()).into_any_element();
             rows.push(self.row(&th, "Source", None, "Edit the shared command and schedule in the config file.", control));
+            if let Some(field) = &w.field {
+                rows.push(self.text_row("Field", f("field"), Kind::Text, field.clone(), "Key", "Top-level JSON key.", window, cx));
+            }
         } else {
             rows.push(self.text_row("Command", f("command"), Kind::Code, w.command.clone().unwrap_or_default(), "echo 42", "Runs with /bin/sh -c. Enter adds a line.", window, cx));
             rows.push(self.text_row("Interval", f("interval"), Kind::Number, num(w.interval.unwrap_or(2.0)), "2", "Seconds between runs. 0 runs once.", window, cx));
