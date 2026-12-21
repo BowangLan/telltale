@@ -2,7 +2,7 @@
 
 [Back to the roadmap](../ROADMAP.md) · [Current behavior](../README.md)
 
-**Status** — Proposed. The examples below specify the intended CLI. They will not work on the current release.
+**Status** — The pipe examples are implemented on this branch. The acceptance checks below also cover packaging and macOS behavior.
 
 A developer running a data import should be able to glance at the rate while working in another window. The first version should work with an ordinary shell, with no running Telltale instance, account, or saved dashboard.
 

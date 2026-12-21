@@ -47,6 +47,20 @@ cargo run --release
 
 On first run Telltale writes a starter config to `~/.config/telltale/config.toml` (set `TELLTALE_CONFIG=/path/to/file` to use another file) and opens a RAM panel and a System panel. Edit the file, or press <kbd>⌘</kbd><kbd>,</kbd>, and the dashboard updates when you save.
 
+### Temporary panels
+
+With the release binary on your path, pipe one reading per line into a floating window. These commands leave your saved configuration alone.
+
+```sh
+printf '12\n18\n15\n24\n' | telltale chart --title "Records per second"
+printf '%s\n' '{"rate":12}' '{"rate":8}' | telltale chart --format jsonl --field rate --unit " records/s"
+printf 'Preparing\nUploading\nWaiting\n' | telltale text --close-after 10s
+```
+
+All seven view names work. Plain text, rows and tables retain a bounded tail. Numeric views accept a new reading per line. A chart keeps the first value of each reading. Use `--samples` to change history, `--width` and `--height` for sizing, or `--help` for options. Invalid UTF-8 and lines over 64 KiB are skipped with diagnostics.
+
+The viewer stays in the foreground after input ends. Pin overrides auto-dismiss for this session. Close releases the pipe and can interrupt its writer. Follow a log file with `tail -f` when the original job must run independently. End of input says nothing about the writer's exit status.
+
 ### Shortcuts
 
 | Shortcut | Action |
