@@ -1,19 +1,60 @@
+<div align="center">
+
 # Telltale
 
-A desktop dashboard for CLI commands, built on [GPUI](https://github.com/zed-industries/gpui). Each widget runs one shell command and shows its output in a built-in view.
+**A native desktop dashboard for your shell commands.**
+
+Each widget runs one command and turns its output into a ring, gauge, chart, bar, table or list,<br>
+in floating macOS panels. No plugins and no scripting API: if a shell can print it, Telltale can show it.
+
+[![Rust](https://img.shields.io/badge/rust-2024_edition-orange?logo=rust)](https://www.rust-lang.org)
+[![Platform](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)](#)
+[![Built with GPUI](https://img.shields.io/badge/built_with-GPUI-blue)](https://github.com/zed-industries/gpui)
+[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-green)](#license)
+[![Stars](https://img.shields.io/github/stars/BowangLan/telltale?style=social)](https://github.com/BowangLan/telltale)
+
+[Quick start](#quick-start) · [Features](#features) · [Config](#config) · [Views](#views-and-the-output-they-expect) · [Examples](#examples) · [Development](#development) · [License](#license)
+
+<br>
+
+<img src="docs/screenshots/panel-ram.png" width="280" alt="RAM panel with a gauge, a ring, a usage chart and a process table">
+&nbsp;&nbsp;
+<img src="docs/screenshots/panel-system.png" width="280" alt="System panel with CPU and network charts, disk usage and uptime">
+
+</div>
+
+## Features
+
+- **Seven built-in views.** `rows`, `table`, `bar`, `ring`, `gauge`, `chart` and `text`. Numbers are parsed leniently, so `68%` and `3.4GB` just work.
+- **Any command is a data source.** Poll on an interval, run once, or `stream` a long-running command where every printed line is a new reading.
+- **Native and fast.** Built on [GPUI](https://github.com/zed-industries/gpui), Zed's GPU-accelerated UI framework. Panels can float above every Space without taking focus, with desktop blur behind them.
+- **One TOML file.** Saved changes apply live. A broken config keeps the last good dashboard on screen and shows the error.
+- **Settings window.** <kbd>⌘</kbd><kbd>,</kbd> edits theme, panels and widgets in place, without touching your comments.
+- **AI assistant.** <kbd>⌘</kbd><kbd>K</kbd>: describe a view in plain English and `claude` or `codex` writes it into your config.
+- **Themeable.** Dark, light or system mode, accent, palette, fonts, corner radius, opacity, and an optional frameless look.
+
+<p align="center">
+  <img src="docs/screenshots/assistant.png" width="420" alt="Assistant window with example prompts">
+</p>
+
+## Quick start
 
 ```sh
+git clone https://github.com/BowangLan/telltale.git
+cd telltale
 cargo run --release
 ```
 
-The config lives at `~/.config/telltale/config.toml` (override with `TELLTALE_CONFIG=/path/to/file`). It is created on first run and reloads when saved. A config that fails to parse leaves the dashboard as it was and shows the error at the top of each panel.
+On first run Telltale writes a starter config to `~/.config/telltale/config.toml` (set `TELLTALE_CONFIG=/path/to/file` to use another file) and opens a RAM panel and a System panel. Edit the file, or press <kbd>⌘</kbd><kbd>,</kbd>, and the dashboard updates when you save.
+
+### Shortcuts
 
 | Shortcut | Action |
 |---|---|
-| ⌘K | Open the assistant: describe a view and `claude` or `codex` writes it into the config |
-| ⌘, | Open Settings: theme, colors, assistant, and every panel and widget. Edits are written into the config file, keeping its comments, and apply at once. A panel's pencil button opens its page |
-| ⌘R | Reload the config |
-| ⌘W | Close the focused window |
+| <kbd>⌘</kbd><kbd>K</kbd> | Open the assistant: describe a view and `claude` or `codex` writes it into the config |
+| <kbd>⌘</kbd><kbd>,</kbd> | Open Settings: theme, colors, assistant, and every panel and widget. Edits are written into the config file, keeping its comments, and apply at once. A panel's pencil button opens its page |
+| <kbd>⌘</kbd><kbd>R</kbd> | Reload the config |
+| <kbd>⌘</kbd><kbd>W</kbd> | Close the focused window |
 
 Drag a panel anywhere on its surface to move it.
 
@@ -113,6 +154,28 @@ Commands that pipe into `awk`, `sed` or `grep` in `stream` mode must flush each 
 
 ## Development
 
+Requires a recent stable Rust toolchain (edition 2024) and macOS.
+
+
 - On a Mac without Xcode's Metal Toolchain the shaders compile at launch (`runtime_shaders` in `Cargo.toml`). With the toolchain installed (`xcodebuild -downloadComponent MetalToolchain`) that feature can be dropped.
 - `cargo test` covers output parsing and the default config.
 - `TELLTALE_SNAPSHOT=<dir> cargo run --features snapshot` saves a PNG of every window after 7 seconds and quits. Add `TELLTALE_SNAPSHOT_CHAT=1` to include the assistant.
+
+## Contributing
+
+Issues and pull requests are welcome. Before you open a PR:
+
+1. Run `cargo test`.
+2. If you changed anything visual, attach a snapshot (see [Development](#development)).
+3. If you added a config key, document it in this README and in `default.toml`.
+
+Unless you say otherwise, any contribution you submit is dual-licensed as below, with no additional terms.
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option.
+
+<div align="center">
+<br>
+<sub>If Telltale is useful to you, a ⭐ helps others find it.</sub>
+</div>
