@@ -220,6 +220,7 @@ Commands that pipe into `awk`, `sed` or `grep` in `stream` mode must flush each 
 ## Development
 
 Requires a recent stable Rust toolchain (edition 2024) and macOS.
+See [macOS packaging and installation](docs/packaging.md) for the app bundle and shell setup.
 
 
 - On a Mac without Xcode's Metal Toolchain the shaders compile at launch (`runtime_shaders` in `Cargo.toml`). With the toolchain installed (`xcodebuild -downloadComponent MetalToolchain`) that feature can be dropped.
