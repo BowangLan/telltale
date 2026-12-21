@@ -4,7 +4,7 @@
 
 **A native desktop dashboard for your shell commands.**
 
-Each widget runs one command and turns its output into a ring, gauge, chart, bar, table or list,<br>
+Turn output from a private or shared command into a ring, gauge, chart, bar, table or list,<br>
 in floating macOS panels. No plugins and no scripting API: if a shell can print it, Telltale can show it.
 
 [![Rust](https://img.shields.io/badge/rust-2024_edition-orange?logo=rust)](https://www.rust-lang.org)
@@ -94,11 +94,38 @@ command = "echo 42"
 
 Unknown keys are errors.
 
+### Shared commands
+
+Declare a named source once to feed several views, even across panels. Inline commands still run independently. For example, the chart and rows below receive the same sample.
+
+```toml
+[[source]]
+id = "load"
+command = "sysctl -n vm.loadavg | awk '{print $2}'"
+interval = 5
+
+[[panel]]
+title = "Load"
+
+[[panel.widget]]
+source = "load"
+view = "chart"
+
+[[panel.widget]]
+source = "load"
+label = "One minute"
+```
+
+A source starts with its first widget. Later widgets get the last reading immediately, including for `interval = 0`. Closing the last view releases the runner. Editing the command or schedule replaces the source on reload. Edit shared definitions in TOML. Settings shows the source ID and still edits the view.
+
+Use a unique nonempty `id` and a nonempty `command`. The same interval and stream rules apply to named and inline commands. Put those keys on the source when sharing it. Invalid references, duplicate IDs and mixed inputs reject the reload.
+
 ### Widget keys
 
 | Key | Default | Meaning |
 |---|---|---|
 | `view` | `"rows"` | One of the views below |
+| `source` | | Reference a shared command by ID. Use either `source` or `command` |
 | `command` | | Run with `/bin/sh -c`. Use `'''…'''` for multi-line commands so backslashes stay literal |
 | `interval` | `2` | Seconds between runs. `0` runs once |
 | `stream` | `false` | The command keeps running and every line it prints is a new reading (`interval` is ignored) |
@@ -160,7 +187,7 @@ Requires a recent stable Rust toolchain (edition 2024) and macOS.
 
 
 - On a Mac without Xcode's Metal Toolchain the shaders compile at launch (`runtime_shaders` in `Cargo.toml`). With the toolchain installed (`xcodebuild -downloadComponent MetalToolchain`) that feature can be dropped.
-- `cargo test` covers output parsing and the default config.
+- `cargo test` covers command execution, output parsing and configuration. `cargo test --features snapshot` also checks GPUI source sharing and replay.
 - `TELLTALE_SNAPSHOT=<dir> cargo run --features snapshot` saves a PNG of every window after 7 seconds and quits. Add `TELLTALE_SNAPSHOT_CHAT=1` to include the assistant.
 
 ## Contributing

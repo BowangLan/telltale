@@ -9,6 +9,8 @@ pub const DEFAULT_CONFIG: &str = include_str!("../default.toml");
 pub struct Config {
     pub theme: ThemeConfig,
     pub agent: AgentConfig,
+    #[serde(rename = "source")]
+    pub sources: Vec<SourceConfig>,
     #[serde(rename = "panel")]
     pub panels: Vec<PanelConfig>,
 }
@@ -114,16 +116,33 @@ pub enum View {
     Text,
 }
 
+#[derive(Deserialize, Clone, Default, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SourceConfig {
+    pub id: String,
+    pub command: String,
+    #[serde(default = "default_interval")]
+    pub interval: f32,
+    #[serde(default)]
+    pub stream: bool,
+}
+
+fn default_interval() -> f32 {
+    2.0
+}
+
 #[derive(Deserialize, Clone, PartialEq, Debug)]
 #[serde(default, deny_unknown_fields)]
 pub struct WidgetConfig {
     pub view: View,
-    /// Run with `/bin/sh -c`.
-    pub command: String,
-    /// Seconds between runs. 0 runs once.
-    pub interval: f32,
-    /// Long-running command: every stdout line is a new reading.
-    pub stream: bool,
+    /// Named sources own their schedule. Options distinguish omitted keys from explicit defaults.
+    pub source: Option<String>,
+    /// Resolved before window creation. Panel equality also detects changes to shared inputs.
+    #[serde(skip)]
+    pub input: SourceConfig,
+    pub command: Option<String>,
+    pub interval: Option<f32>,
+    pub stream: Option<bool>,
     /// Section heading above the widget.
     pub title: Option<String>,
     pub label: Option<String>,
@@ -152,9 +171,11 @@ impl Default for WidgetConfig {
     fn default() -> Self {
         Self {
             view: View::Rows,
-            command: String::new(),
-            interval: 2.0,
-            stream: false,
+            source: None,
+            input: SourceConfig::default(),
+            command: None,
+            interval: None,
+            stream: None,
             title: None,
             label: None,
             labels: vec![],
@@ -172,8 +193,53 @@ impl Default for WidgetConfig {
     }
 }
 
+impl WidgetConfig {
+    fn resolve(&self, sources: &HashMap<&str, &SourceConfig>) -> Result<SourceConfig, String> {
+        if let Some(id) = &self.source {
+            if self.command.is_some() || self.interval.is_some() || self.stream.is_some() {
+                return Err(format!("source {id:?} owns command, interval and stream"));
+            }
+            return sources.get(id.as_str()).copied().cloned()
+                .ok_or_else(|| format!("unknown source {id:?}"));
+        }
+        let command = self.command.as_ref().filter(|c| !c.trim().is_empty())
+            .ok_or("provide a command or a source")?;
+        let interval = self.interval.unwrap_or_else(default_interval);
+        validate_interval(interval)?;
+        Ok(SourceConfig {
+            id: String::new(), // Inline commands are private to their widget.
+            command: command.clone(),
+            interval,
+            stream: self.stream.unwrap_or_default(),
+        })
+    }
+}
+
+fn validate_interval(interval: f32) -> Result<(), String> {
+    if std::time::Duration::try_from_secs_f32(interval).is_err() {
+        return Err("interval must be a finite, nonnegative duration".into());
+    }
+    Ok(())
+}
+
 pub fn parse(text: &str) -> Result<Config, String> {
-    toml::from_str(text).map_err(|e| e.to_string())
+    let mut config: Config = toml::from_str(text).map_err(|e| e.to_string())?;
+    let mut sources = HashMap::new();
+    for source in &config.sources {
+        if source.id.trim().is_empty() || source.command.trim().is_empty() {
+            return Err("each source needs a nonempty id and command".into());
+        }
+        if sources.insert(source.id.as_str(), source).is_some() {
+            return Err(format!("duplicate source {:?}", source.id));
+        }
+        validate_interval(source.interval).map_err(|e| format!("source {:?}: {e}", source.id))?;
+    }
+    for (i, panel) in config.panels.iter_mut().enumerate() {
+        for (j, widget) in panel.widgets.iter_mut().enumerate() {
+            widget.input = widget.resolve(&sources).map_err(|e| format!("panel {}, widget {}: {e}", i + 1, j + 1))?;
+        }
+    }
+    Ok(config)
 }
 
 #[cfg(test)]
@@ -185,7 +251,50 @@ mod tests {
         let config = parse(DEFAULT_CONFIG).unwrap();
         assert!(!config.panels.is_empty());
         assert!(config.panels.iter().all(|p| !p.widgets.is_empty()));
-        assert!(config.panels.iter().flat_map(|p| &p.widgets).all(|w| !w.command.is_empty()));
+        assert!(config.panels.iter().flat_map(|p| &p.widgets).all(|w| !w.input.command.is_empty()));
+    }
+
+    const SHARED: &str = r#"
+[[source]]
+id = "load"
+command = "echo 42"
+interval = 0
+[[panel]]
+[[panel.widget]]
+source = "load"
+[[panel]]
+[[panel.widget]]
+source = "load"
+"#;
+
+    #[test]
+    fn resolves_sources_across_panels_and_keeps_inline_defaults() {
+        let cfg = parse(&format!("{SHARED}\n[[panel.widget]]\ncommand = 'date'")).unwrap();
+        let first = &cfg.panels[0].widgets[0].input;
+        assert_eq!(first, &cfg.panels[1].widgets[0].input);
+        assert_eq!(first.interval, 0.0);
+        let inline = &cfg.panels[1].widgets[1].input;
+        assert!(inline.id.is_empty() && !inline.stream);
+        assert_eq!(inline.interval, 2.0);
+    }
+
+    #[test]
+    fn shared_input_edits_invalidate_unchanged_widget_references() {
+        let before = parse(SHARED).unwrap();
+        let after = parse(&SHARED.replace("echo 42", "echo 43")).unwrap();
+        assert_ne!(before.panels[0].widgets, after.panels[0].widgets);
+        assert_ne!(before.panels[1].widgets, after.panels[1].widgets);
+    }
+
+    #[test]
+    fn invalid_sources_fail_before_reload() {
+        for extra in ["command = 'date'", "stream = false", "interval = 2"] {
+            assert!(parse(&format!("{SHARED}{extra}")).is_err());
+        }
+        assert!(parse(&format!("{SHARED}{SHARED}")).is_err());
+        assert!(parse(&SHARED.replace("id = \"load\"", "id = 'other'")).is_err());
+        assert!(parse(&SHARED.replace("interval = 0", "interval = inf")).is_err());
+        assert!(parse("[[panel]]\n[[panel.widget]]").is_err());
     }
 
     #[test]

@@ -638,7 +638,8 @@ impl Settings {
                 .title
                 .clone()
                 .or(w.label.clone())
-                .unwrap_or_else(|| w.command.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string());
+                .or(w.source.clone())
+                .unwrap_or_else(|| w.command.as_deref().unwrap_or_default().lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string());
             let header = div()
                 .id(("widget-header", j))
                 .flex()
@@ -712,10 +713,15 @@ impl Settings {
         let numeric = matches!(w.view, View::Bar | View::Ring | View::Gauge | View::Chart);
 
         let mut rows = vec![self.row(&th, "View", Some(f("view")), "", self.choice(f("view"), &VIEWS, view, cx))];
-        rows.push(self.text_row("Command", f("command"), Kind::Code, w.command.clone(), "echo 42", "Runs with /bin/sh -c. Enter adds a line.", window, cx));
-        rows.push(self.text_row("Interval", f("interval"), Kind::Number, num(w.interval), "2", "Seconds between runs. 0 runs once.", window, cx));
-        rows.push(self.row(&th, "Stream", Some(f("stream")), "The command keeps running; every line is a new reading.",
-            self.toggle(f("stream"), w.stream, cx)));
+        if let Some(id) = &w.source {
+            let control = div().pt(px(5.0)).child(id.clone()).into_any_element();
+            rows.push(self.row(&th, "Source", None, "Edit the shared command and schedule in the config file.", control));
+        } else {
+            rows.push(self.text_row("Command", f("command"), Kind::Code, w.command.clone().unwrap_or_default(), "echo 42", "Runs with /bin/sh -c. Enter adds a line.", window, cx));
+            rows.push(self.text_row("Interval", f("interval"), Kind::Number, num(w.interval.unwrap_or(2.0)), "2", "Seconds between runs. 0 runs once.", window, cx));
+            rows.push(self.row(&th, "Stream", Some(f("stream")), "The command keeps running; every line is a new reading.",
+                self.toggle(f("stream"), w.stream.unwrap_or_default(), cx)));
+        }
         rows.push(self.text_row("Title", f("title"), Kind::Text, w.title.clone().unwrap_or_default(), "None", "Section heading above the widget.", window, cx));
         rows.push(self.text_row("Label", f("label"), Kind::Text, w.label.clone().unwrap_or_default(), "None", "Caption.", window, cx));
         rows.push(self.text_row("Span", f("span"), Kind::Whole, num(w.span), "1", "Grid columns to occupy.", window, cx));
@@ -1016,7 +1022,7 @@ command = "echo 1"
     #[test]
     fn set_reaches_widgets_and_new_tables() {
         let out = edit(SAMPLE, |doc| set(doc, Scope::Widget(1, 0), "interval", Some(5.into())));
-        assert_eq!(config::parse(&out).unwrap().panels[1].widgets[0].interval, 5.0);
+        assert_eq!(config::parse(&out).unwrap().panels[1].widgets[0].interval, Some(5.0));
         let out = edit(SAMPLE, |doc| set(doc, Scope::Colors, "bad", Some("#ff0000".into())));
         assert_eq!(config::parse(&out).unwrap().theme.colors["bad"], "#ff0000");
         let out = edit(SAMPLE, |doc| set(doc, Scope::Agent, "default", Some("codex".into())));
@@ -1027,7 +1033,7 @@ command = "echo 1"
     fn multiline_commands_round_trip() {
         let command = "ps -A | awk '{s+=$1} END {printf \"%d\\n\", s}'\nsleep 1\n";
         let out = edit(SAMPLE, |doc| set(doc, Scope::Widget(0, 0), "command", to_value(Kind::Code, command)?));
-        assert_eq!(config::parse(&out).unwrap().panels[0].widgets[0].command, command);
+        assert_eq!(config::parse(&out).unwrap().panels[0].widgets[0].command.as_deref(), Some(command));
     }
 
     #[test]
