@@ -45,3 +45,13 @@ Use `Session(shared=True)` in Python or `new Session("telltale", true)` in TypeS
 ## Smoke tests
 
 From the repository root, set `export TELLTALE_BIN="$PWD/target/debug/telltale"`. Run `python3 integrations/python/test_session.py` and `npm test --prefix integrations/typescript` after installing development dependencies. Both exercise a real Rust child process.
+
+## Model Context Protocol
+
+Install the optional adapter in a virtual environment with `python3 -m pip install './integrations/python[agent]'`. Configure your MCP host to launch the virtual environment’s `telltale-mcp` executable over stdio. Set `TELLTALE_BIN` to an absolute path to the built binary if your host has a limited PATH. The adapter owns a private viewer and closes it when the host session ends.
+
+Try asking your agent to compare two measured durations. Use `create_panel` with a table and choices, `replace_reading` with tab-separated rows, then `inspect_panel` after the user selects an option. Use `append_reading` for new samples. Close the panel with `close_panel` once the comparison is complete.
+
+A null choice means the user has made no selection. A click communicates a preference between the presented options. It never grants permission to run a command, change files, or perform external actions. The adapter offers no tools for those operations.
+
+Run `python3 integrations/python/test_agent.py` with the same `TELLTALE_BIN` as above to test the entire client → server → viewer round trip.
