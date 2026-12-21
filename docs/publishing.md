@@ -26,3 +26,5 @@ The socket server accepts up to 32 connections and 32 open panels. Disconnection
 The protocol accepts data and a fixed set of native views. It exposes no operation to run commands, read files, or modify dashboard settings. Local clients under the same OS account can create panels. Treat their titles and displayed data as untrusted.
 
 Run `cargo build --locked` and `python3 tests/publish.py` on a host with local Unix sockets to exercise two concurrent clients.
+
+See the [Python and TypeScript clients](../integrations/README.md) for script examples.
