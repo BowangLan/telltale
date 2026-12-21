@@ -1,6 +1,7 @@
 mod chat;
 mod config;
 mod panel;
+mod settings;
 mod text_input;
 mod theme;
 mod widget;
@@ -17,9 +18,10 @@ use gpui_platform::application;
 use chat::Chat;
 use config::{Config, PanelConfig};
 use panel::Panel;
+use settings::{Page, Settings};
 use theme::Theme;
 
-actions!(telltale, [Quit, OpenConfig, Reload, Ask, CloseWindow]);
+actions!(telltale, [Quit, OpenSettings, OpenConfig, Reload, Ask, CloseWindow]);
 
 pub struct AppState {
     pub path: PathBuf,
@@ -30,6 +32,7 @@ pub struct AppState {
     /// Per configured panel: its window, and whether it was opened floating.
     panels: Vec<Option<(WindowHandle<Panel>, bool)>>,
     chat: Option<WindowHandle<Chat>>,
+    settings: Option<WindowHandle<Settings>>,
 }
 
 impl Global for AppState {}
@@ -134,7 +137,7 @@ fn open_panel(index: usize, cfg: PanelConfig, replaces: Option<WindowHandle<Pane
     };
     let opening = cx.open_window(options, move |window, cx| {
         set_window_border(window, border, radius);
-        cx.new(|cx| Panel::new(cfg, cx))
+        cx.new(|cx| Panel::new(index, cfg, cx))
     });
     cx.spawn(async move |cx| {
         let opened = opening.await;
@@ -199,6 +202,49 @@ fn set_window_border(window: &gpui::Window, on: bool, radius: f32) {
 #[cfg(not(target_os = "macos"))]
 fn set_window_border(_: &gpui::Window, _: bool, _: f32) {}
 
+pub fn open_config_file(cx: &mut App) {
+    let path = cx.global::<AppState>().path.clone();
+    cx.open_with_system(&path);
+}
+
+pub fn open_settings(page: Page, cx: &mut App) {
+    if let Some(window) = cx.global::<AppState>().settings
+        && window
+            .update(cx, |settings, window, cx| {
+                settings.show(page, cx);
+                window.activate_window();
+            })
+            .is_ok()
+    {
+        cx.activate(true);
+        return;
+    }
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+            None,
+            size(px(760.0), px(600.0)),
+            cx,
+        ))),
+        titlebar: Some(TitlebarOptions {
+            title: Some("Settings".into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(12.0), px(12.0))),
+        }),
+        window_min_size: Some(size(px(600.0), px(360.0))),
+        ..Default::default()
+    };
+    let opening = cx.open_window(options, move |_, cx| cx.new(|cx| Settings::new(page, cx)));
+    cx.spawn(async move |cx| {
+        if let Ok(window) = opening.await {
+            cx.update(|cx| {
+                cx.global_mut::<AppState>().settings = Some(window);
+                cx.activate(true);
+            });
+        }
+    })
+    .detach();
+}
+
 pub fn open_chat(cx: &mut App) {
     if let Some(window) = cx.global::<AppState>().chat
         && window.update(cx, |_, window, _| window.activate_window()).is_ok()
@@ -258,12 +304,13 @@ fn main() {
             modified: None,
             panels: vec![],
             chat: None,
+            settings: None,
         });
 
         text_input::TextInput::bind_keys(cx);
         cx.bind_keys([
             KeyBinding::new("cmd-q", Quit, None),
-            KeyBinding::new("cmd-,", OpenConfig, None),
+            KeyBinding::new("cmd-,", OpenSettings, None),
             KeyBinding::new("cmd-r", Reload, None),
             KeyBinding::new("cmd-k", Ask, None),
             KeyBinding::new("cmd-w", CloseWindow, None),
@@ -271,10 +318,8 @@ fn main() {
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_action(|_: &Reload, cx| reload(cx));
         cx.on_action(|_: &Ask, cx| open_chat(cx));
-        cx.on_action(|_: &OpenConfig, cx| {
-            let path = cx.global::<AppState>().path.clone();
-            cx.open_with_system(&path);
-        });
+        cx.on_action(|_: &OpenSettings, cx| open_settings(Page::General, cx));
+        cx.on_action(|_: &OpenConfig, cx| open_config_file(cx));
         cx.on_action(|_: &CloseWindow, cx| {
             if let Some(window) = cx.active_window() {
                 window.update(cx, |_, window, _| window.remove_window()).ok();
@@ -285,7 +330,8 @@ fn main() {
             items: vec![
                 MenuItem::action("Ask Assistant…", Ask),
                 MenuItem::separator(),
-                MenuItem::action("Open Config", OpenConfig),
+                MenuItem::action("Settings…", OpenSettings),
+                MenuItem::action("Open Config File", OpenConfig),
                 MenuItem::action("Reload Config", Reload),
                 MenuItem::separator(),
                 MenuItem::action("Close Window", CloseWindow),
@@ -320,6 +366,10 @@ fn main() {
         if let Some(dir) = std::env::var_os("TELLTALE_SNAPSHOT").map(PathBuf::from) {
             if std::env::var_os("TELLTALE_SNAPSHOT_CHAT").is_some() {
                 open_chat(cx);
+            }
+            // "general", or a panel index to open that panel's page.
+            if let Some(page) = std::env::var("TELLTALE_SNAPSHOT_SETTINGS").ok() {
+                open_settings(page.parse().map_or(Page::General, Page::Panel), cx);
             }
             cx.spawn(async move |cx| {
                 cx.background_executor().timer(Duration::from_secs(7)).await;
