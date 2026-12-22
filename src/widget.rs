@@ -79,6 +79,10 @@ impl Widget {
         widget
     }
 
+    pub fn first_line(&self) -> Option<&str> {
+        self.raw.lines().next()
+    }
+
     pub fn reset_history(&mut self) {
         self.history.clear();
     }

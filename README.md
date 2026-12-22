@@ -63,6 +63,8 @@ All seven view names work. Plain text, rows and tables retain a bounded tail. Nu
 
 The viewer stays in the foreground after input ends. Pin overrides auto-dismiss for this session. Close releases the pipe and can interrupt its writer. Follow a log file with `tail -f` when the original job must run independently. End of input says nothing about the writer's exit status.
 
+[Watch a job](docs/jobs.md) with `telltale run -- PROGRAM` to track its actual exit status while keeping terminal output intact.
+
 ### Shortcuts
 
 | Shortcut | Action |
