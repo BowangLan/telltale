@@ -97,6 +97,8 @@ printf '%s' "$SAMPLE" | jq -r "$2" """)
         output = self.read("battery", data="Now drawing from 'Battery Power'\n"
                            " -InternalBattery-0 (id=123)\t87%; discharging; 3:41 remaining present: true")
         self.assertIn("Charge\t87%", output)
+        self.assertIn("Estimate\t3:41 remaining\n", output + "\n")
+        self.assertNotIn("present", output)
         self.assertIn("Source\tBattery Power", output)
         self.assertIn("Unavailable", self.read("battery", data="Now drawing from 'AC Power'"))
         self.stub("df", """printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n'

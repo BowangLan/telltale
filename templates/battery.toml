@@ -13,7 +13,7 @@ printf '%s\n' "$report" | awk '
   /[0-9]+%/ {
     match($0, /[0-9]+%/); print "Charge\t" substr($0,RSTART,RLENGTH)
     split($0,f,"; "); print "State\t" f[2]
-    split(f[3],t,"\t"); if(t[1]) print "Estimate\t" t[1]; found=1; exit
+    est=f[3]; sub(/ *present:.*/,"",est); if(est!="") print "Estimate\t" est; found=1; exit
   }
   END {if(!found) print "Battery\tUnavailable"}
 '
