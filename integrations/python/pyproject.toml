@@ -9,7 +9,7 @@ requires-python = ">=3.10"
 description = "Local native panel client for Telltale"
 
 [project.optional-dependencies]
-agent = ["mcp>=1.29,<2"]
+agent = ["mcp>=1.30,<2"]
 
 [project.scripts]
 telltale-mcp = "telltale.agent:main"
