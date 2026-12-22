@@ -116,7 +116,7 @@ source = "load"
 label = "One minute"
 ```
 
-A source starts with its first widget. Later widgets get the last reading immediately, including for `interval = 0`. Closing the last view releases the runner. Editing the command or schedule replaces the source on reload. Edit shared definitions in TOML. Settings shows the source ID and still edits the view.
+A source starts with its first widget. Later widgets get the last reading immediately, including for `interval = 0`. Closing the last view releases the runner. Editing the command or schedule replaces the source on reload. Create shared definitions in TOML. In Settings → Sources, inspect linked views and cached readings, or edit the command and schedule. Refresh reads the cache without running a command. Saving a command restarts it for all linked views. In a structured widget, click a sample key to select its field.
 
 Use a unique nonempty `id` and a nonempty `command`. The same interval and stream rules apply to named and inline commands. Put those keys on the source when sharing it. Invalid references, duplicate IDs and mixed inputs reject the reload.
 
