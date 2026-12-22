@@ -1,0 +1,17 @@
+[[panel]]
+title = "Review requests"
+width = 460
+floating = true
+
+[[panel.widget]]
+view = "table"
+columns = ["Pull request", "Repository"]
+delimiter = "\t"
+interval = 120
+command = '''
+export GH_PROMPT_DISABLED=1 GH_PAGER=cat
+items=$(gh search prs --review-requested=@me --state=open --sort updated --limit 8 \
+  --json number,title,repository \
+  --jq '.[] | ["#\(.number) \(.title)", .repository.nameWithOwner] | @tsv') || exit 1
+if [ -n "$items" ]; then printf '%s\n' "$items"; else echo 'No reviews requested'; fi
+'''

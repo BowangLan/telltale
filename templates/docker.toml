@@ -1,0 +1,16 @@
+[[panel]]
+title = "Running containers"
+width = 380
+floating = true
+
+[[panel.widget]]
+view = "table"
+columns = ["Container", "CPU", "Memory"]
+delimiter = "\t"
+interval = 10
+command = '''
+stats=$(docker stats --no-stream --format '{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}') || exit 1
+printf '%s\n' "$stats" | awk -F '\t' 'NF>=3 && ++n<=12 {
+  sub(/ \/ .*/,"",$3); printf "%s\t%s\t%s\n",$1,$2,$3
+} END { if(!n) print "No running containers"; if(n>12) print "+" n-12 " more" }'
+'''

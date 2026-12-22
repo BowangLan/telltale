@@ -1,0 +1,30 @@
+[[source]]
+id = "home-disk"
+interval = 60
+format = "json"
+command = '''
+export LC_ALL=C
+stats=$(df -Pk "$HOME") || exit 1
+printf '%s\n' "$stats" | awk 'NR==2 && $5 ~ /^[0-9]+%$/ {
+  printf "{\"used\":%d,\"free\":\"%.1f GiB\"}\n",$5+0,$4/1048576
+}'
+'''
+
+[[panel]]
+title = "Home volume"
+width = 280
+floating = true
+
+[[panel.widget]]
+view = "gauge"
+source = "home-disk"
+field = "used"
+thresholds = [75, 90]
+label = "Capacity"
+unit = "%"
+
+[[panel.widget]]
+view = "rows"
+source = "home-disk"
+field = "free"
+label = "Available"

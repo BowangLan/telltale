@@ -1,0 +1,20 @@
+[[panel]]
+title = "Battery"
+width = 285
+floating = true
+
+[[panel.widget]]
+view = "rows"
+interval = 60
+command = '''
+report=$(pmset -g batt) || exit 1
+printf '%s\n' "$report" | awk '
+  NR==1 {sub(/^.*from /,""); gsub(/\047/,""); print "Source\t" $0}
+  /[0-9]+%/ {
+    match($0, /[0-9]+%/); print "Charge\t" substr($0,RSTART,RLENGTH)
+    split($0,f,"; "); print "State\t" f[2]
+    est=f[3]; sub(/ *present:.*/,"",est); if(est!="") print "Estimate\t" est; found=1; exit
+  }
+  END {if(!found) print "Battery\tUnavailable"}
+'
+'''
