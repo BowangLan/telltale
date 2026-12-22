@@ -79,6 +79,10 @@ impl Widget {
         widget
     }
 
+    pub fn reset_history(&mut self) {
+        self.history.clear();
+    }
+
     fn apply(&mut self, sample: &Sample, cx: &mut Context<Self>) {
         match sample.select(self.cfg.field.as_deref()) {
             Err(error) => self.error = Some(error.into()),

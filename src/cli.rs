@@ -11,6 +11,8 @@ use std::{
 };
 
 const HELP: &str = "telltale                         Open your saved dashboard
+telltale serve [--stdio]         Start a local server or a private child session
+telltale publish                 Relay JSON Lines in one session
 telltale chart|text|bar|ring|gauge|rows|table [options]
   --title NAME  --width PX  --height PX  --close-after 10s
   --format jsonl --field KEY     Select one field per input object
@@ -22,6 +24,12 @@ By default the viewer stays in the foreground after input ends.";
 
 pub fn dispatch(args: &[String]) -> Result<(), String> {
     match args[0].as_str() {
+        "serve" if args.get(1).is_some_and(|v| v == "--stdio") && args.len() == 2 => {
+            crate::publish::stdio();
+            return Ok(());
+        }
+        "serve" if args.len() == 1 => return crate::publish::serve(),
+        "publish" if args.len() == 1 => return crate::publish::client(),
         "--help" | "-h" | "help" => {
             println!("{HELP}");
             return Ok(());

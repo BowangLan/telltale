@@ -100,6 +100,10 @@ pub struct Live {
     widget: Entity<Widget>,
     tail: Tail,
     status: String,
+    choices: Vec<String>,
+    selection: Option<usize>,
+    session: Option<u64>,
+    count: u64,
     pinned: bool,
     received: bool,
     ended: Option<Instant>,
@@ -126,15 +130,59 @@ impl Live {
             widget,
             tail: Tail::default(),
             status: "Waiting for input".into(),
+            choices: vec![],
+            selection: None,
+            session: None,
+            count: 0,
             pinned: false,
             received: false,
             ended: None,
         }
     }
+    pub fn publisher(&mut self, session: u64, choices: Vec<String>) {
+        self.session = Some(session);
+        self.choices = choices;
+    }
+
+    pub fn ingest(
+        &mut self,
+        text: String,
+        append: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        if matches!(
+            self.spec.view,
+            View::Chart | View::Bar | View::Gauge | View::Ring
+        ) && !crate::widget::numbers(&text)
+            .first()
+            .is_some_and(|n| n.is_finite())
+        {
+            return Err("numeric view requires a finite reading".into());
+        }
+        if !append {
+            self.tail = Tail::default();
+            self.widget.update(cx, |widget, _| widget.reset_history());
+        }
+        self.event(Event::Data(Ok(text)), cx);
+        Ok(())
+    }
+
+    pub fn summary(&self) -> serde_json::Value {
+        serde_json::json!({"ok":true,"status":self.status,"choice":self.selection,"pinned":self.pinned,"readings":self.count})
+    }
+
+    pub fn disconnect(&mut self, cx: &mut Context<Self>) {
+        self.status = "Publisher disconnected".into();
+        self.choices.clear();
+        self.ended = Some(Instant::now());
+        cx.notify();
+    }
+
     pub fn event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::Data(mut line) => {
                 self.received = true;
+                self.count += 1;
                 self.status = "Live".into();
                 if matches!(self.spec.view, View::Text | View::Rows | View::Table)
                     && self.spec.format == Format::Text
@@ -220,7 +268,8 @@ impl Render for Live {
             .text_size(px(11.))
             .text_color(th.muted)
             .child(div().size(px(6.)).rounded_full().bg(dot))
-            .child(self.status.clone());
+            .child(self.status.clone())
+            .children(self.session.map(|id| format!("· Session {}", id + 1)));
         div()
             .size_full()
             .flex()
@@ -240,6 +289,33 @@ impl Render for Live {
                     .py(px(6.))
                     .when(self.received, |d| d.child(self.widget.clone())),
             )
+            .when(!self.choices.is_empty(), |root| {
+                root.child(div().flex().flex_wrap().px(px(10.)).gap(px(4.)).children(
+                    self.choices.iter().enumerate().map(|(i, label)| {
+                        div()
+                            .id(("choice", i))
+                            .rounded(px(5.))
+                            .px(px(8.))
+                            .py(px(5.))
+                            .bg(if self.selection == Some(i) {
+                                th.accent
+                            } else {
+                                th.raised
+                            })
+                            .when(self.selection.is_none(), |el| {
+                                el.cursor_pointer()
+                                    .hover(|s| s.bg(th.hover))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if this.selection.is_none() {
+                                            this.selection = Some(i);
+                                            cx.notify();
+                                        }
+                                    }))
+                            })
+                            .child(label.clone())
+                    }),
+                ))
+            })
             .child(footer)
     }
 }

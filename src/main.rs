@@ -1,6 +1,7 @@
 mod chat;
 mod cli;
 mod live;
+mod publish;
 mod config;
 mod panel;
 mod runner;
