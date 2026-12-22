@@ -1,6 +1,34 @@
 //! Save window origins explicitly. Never move a visible panel on a routine reload.
 use crate::{AppState, config::PanelConfig, open_panel, settings};
-use gpui::{App, Bounds, Pixels, Point, point, px};
+use gpui::{App, Bounds, Pixels, PlatformDisplay, Point, Window, point, px};
+
+/// A display's bounds in the coordinates `open_window` takes: top left of the primary display.
+fn bounds(display: &dyn PlatformDisplay) -> Bounds<Pixels> {
+    // GPUI 0.3 on macOS puts every display at origin 0, so ask CoreGraphics.
+    #[cfg(target_os = "macos")]
+    {
+        #[repr(C)]
+        struct Rect(f64, f64, f64, f64);
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGDisplayBounds(display: u32) -> Rect;
+        }
+        let Rect(x, y, w, h) = unsafe { CGDisplayBounds(u64::from(display.id()) as u32) };
+        Bounds::new(point(px(x as f32), px(y as f32)), gpui::size(px(w as f32), px(h as f32)))
+    }
+    #[cfg(not(target_os = "macos"))]
+    display.bounds()
+}
+
+pub fn screens(cx: &App) -> Vec<Bounds<Pixels>> {
+    cx.displays().iter().map(|display| bounds(&**display)).collect()
+}
+
+/// GPUI reports a window origin relative to its display's reported origin.
+fn window_origin(window: &Window, cx: &App) -> Point<Pixels> {
+    let origin = window.bounds().origin;
+    window.display(cx).map_or(origin, |d| origin + bounds(&*d).origin - d.bounds().origin)
+}
 
 fn reachable(origin: Point<Pixels>, screens: &[Bounds<Pixels>]) -> bool {
     screens
@@ -36,7 +64,7 @@ pub fn save(cx: &mut App) {
     let mut positions = vec![];
     for (i, slot) in slots.into_iter().enumerate() {
         if let Some((window, _)) = slot
-            && let Ok(p) = window.update(cx, |_, win, _| win.bounds().origin)
+            && let Ok(p) = window.update(cx, |_, win, cx| window_origin(win, cx))
         {
             positions.push((i, f32::from(p.x), f32::from(p.y)));
         }
@@ -48,7 +76,7 @@ pub fn save(cx: &mut App) {
 }
 
 pub fn arrange(cx: &mut App, only_unreachable: bool) {
-    let screens: Vec<_> = cx.displays().iter().map(|d| d.bounds()).collect();
+    let screens = screens(cx);
     if screens.is_empty() {
         return;
     }
@@ -57,7 +85,7 @@ pub fn arrange(cx: &mut App, only_unreachable: bool) {
     let panels = state.config.panels.clone();
     for (i, (slot, mut cfg)) in slots.into_iter().zip(panels).enumerate() {
         let Some((handle, _)) = slot else { continue };
-        let Ok(p) = handle.update(cx, |_, window, _| window.bounds().origin) else {
+        let Ok(p) = handle.update(cx, |_, window, cx| window_origin(window, cx)) else {
             continue;
         };
         if only_unreachable && reachable(p, &screens) {
@@ -65,6 +93,8 @@ pub fn arrange(cx: &mut App, only_unreachable: bool) {
         }
         cfg.x = None;
         cfg.y = None;
+        // A burst of display events must not reopen the same window twice.
+        cx.global_mut::<AppState>().panels[i] = None;
         open_panel(i, cfg, Some(handle), cx);
     }
 }

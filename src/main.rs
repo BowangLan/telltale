@@ -132,7 +132,7 @@ fn close(window: Option<WindowHandle<Panel>>, cx: &mut App) {
 fn open_panel(index: usize, cfg: PanelConfig, replaces: Option<WindowHandle<Panel>>, cx: &mut App) {
     let screen = cx.primary_display().map(|display| display.bounds()).unwrap_or_default();
     let width = px(cfg.width);
-    let screens: Vec<_> = cx.displays().iter().map(|display| display.bounds()).collect();
+    let screens = workspace::screens(cx);
     let origin = workspace::origin(&cfg, index, screen, &screens);
     // Keep the live widget entities (including history) across a window replacement.
     let existing = replaces.and_then(|handle| handle.entity(cx).ok());
