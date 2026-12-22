@@ -419,9 +419,13 @@ fn main() {
             if std::env::var_os("TELLTALE_SNAPSHOT_CHAT").is_some() {
                 open_chat(cx);
             }
-            // "general", or a panel index to open that panel's page.
-            if let Some(page) = std::env::var("TELLTALE_SNAPSHOT_SETTINGS").ok() {
-                open_settings(page.parse().map_or(Page::General, Page::Panel), cx);
+            // "general", "templates", or a panel index.
+            if let Ok(page) = std::env::var("TELLTALE_SNAPSHOT_SETTINGS") {
+                let page = match page.as_str() {
+                    "templates" => Page::Templates,
+                    _ => page.parse().map_or(Page::General, Page::Panel),
+                };
+                open_settings(page, cx);
             }
             cx.spawn(async move |cx| {
                 cx.background_executor().timer(Duration::from_secs(7)).await;

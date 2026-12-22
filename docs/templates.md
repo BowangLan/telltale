@@ -36,7 +36,11 @@ Installed tools must be on the app's PATH. If a command works in Terminal but fa
 
 ## Keep or customize a panel
 
-Copy the output of `telltale template show NAME [VALUE]` into your [configuration](../README.md#config) after reviewing it. Avoid duplicate source IDs. Loading a saved panel runs its commands, including on future launches. A [layout](layouts.md) stores appearance and field selections for a new stream. A template includes the commands that supply the data.
+In **Settings → Templates**, choose a panel. For Local HTTP, Working tree or GitHub Actions, enter a port, absolute path or repository. Select **Review…** to inspect the exact command and polling interval. **Cancel** leaves your config unchanged. **Add and run** saves the panel, starts polling and opens its settings.
+
+Existing comments and panels are preserved. Telltale reuses a matching shared source. If the same source ID has a different command or schedule, it stops before saving. Edit shared commands under **Sources** and individual commands in the panel settings.
+
+For manual setup, copy the output of `telltale template show NAME [VALUE]` into your [configuration](../README.md#config) after reviewing it. Avoid duplicate source IDs. Loading a saved panel runs its commands, including on future launches. A [layout](layouts.md) stores appearance and field selections for a new stream. A template includes the commands that supply the data.
 
 ## Why these workflows
 
@@ -53,4 +57,4 @@ Published tools and community examples show which questions people are trying to
 
 ### Verification
 
-Run `cargo test --locked` and `cargo build --locked`, then `python3 tests/templates.py` with Python 3.11+, Git and jq. The fixture tests use a disposable Git checkout and local command substitutes. They do not need network access, a GitHub account, Docker, a model or a battery.
+Run `cargo test --locked` and `cargo build --locked`, then `python3 tests/templates.py` with Python 3.11+, Git and jq. To capture the gallery on macOS, set `TELLTALE_SNAPSHOT_SETTINGS=templates` alongside `TELLTALE_SNAPSHOT` in a snapshot build. The fixture tests use a disposable Git checkout and local command substitutes. They do not need network access, a GitHub account, Docker, a model or a battery.
