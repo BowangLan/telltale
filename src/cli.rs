@@ -11,6 +11,8 @@ use std::{
 };
 
 const HELP: &str = "telltale                         Open your saved dashboard
+telltale templates                List built-in panels and inputs
+telltale template show|run NAME [VALUE]   Print TOML or open a temporary panel
 telltale jobs --project NAME --job LABEL=FILE [--job LABEL=FILE ...]
 telltale run [--report FILE] [--title NAME] [--project NAME] [--progress FILE] [--quiet-after 60s] [--notify] -- PROGRAM [ARGS]
 telltale serve [--stdio]         Start a local server or a private child session
@@ -29,6 +31,7 @@ By default the viewer stays in the foreground after input ends.";
 
 pub fn dispatch(args: &[String]) -> Result<(), String> {
     match args[0].as_str() {
+        "templates" | "template" => return crate::templates::dispatch(args),
         "bind" => {
             let [_, path, source] = args else {
                 return Err("usage: telltale bind FILE SOURCE".into());

@@ -49,6 +49,18 @@ On first run Telltale writes a starter config to `~/.config/telltale/config.toml
 
 For script-controlled windows and explicit choices, see the [local publishing protocol](docs/publishing.md).
 
+### Built-in templates
+
+Use [nine built-in templates](docs/templates.md) to watch local servers, containers, Git changes, review requests, CI runs, Ollama models, disk space and power. Listing and previewing templates runs no commands.
+
+```sh
+telltale templates
+telltale template show docker
+telltale template run disk
+```
+
+The last command opens a temporary panel without loading or changing your dashboard.
+
 ### Temporary panels
 
 With the release binary on your path, pipe one reading per line into a floating window. These commands leave your saved configuration alone.

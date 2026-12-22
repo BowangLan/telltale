@@ -16,13 +16,21 @@ use crate::{
 
 pub struct Panel {
     /// Position in the config's panel list.
-    index: usize,
+    index: Option<usize>,
     cfg: PanelConfig,
     widgets: Vec<Entity<Widget>>,
 }
 
 impl Panel {
     pub fn new(index: usize, cfg: PanelConfig, cx: &mut Context<Self>) -> Self {
+        Self::build(Some(index), cfg, cx)
+    }
+
+    pub fn temporary(cfg: PanelConfig, cx: &mut Context<Self>) -> Self {
+        Self::build(None, cfg, cx)
+    }
+
+    fn build(index: Option<usize>, cfg: PanelConfig, cx: &mut Context<Self>) -> Self {
         let mut panel = Self { index, cfg: PanelConfig::default(), widgets: vec![] };
         panel.set_config(cfg, cx);
         panel
@@ -58,7 +66,7 @@ impl Panel {
 impl Render for Panel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let th = cx.global::<Theme>().clone();
-        let error = cx.global::<AppState>().error.clone();
+        let error = cx.try_global::<AppState>().and_then(|state| state.error.clone());
         let columns = self.cfg.columns.max(1);
         let width = px(self.cfg.width);
         let fixed_height = self.cfg.height.map(px);
@@ -113,10 +121,18 @@ impl Render for Panel {
                     .flex()
                     .justify_end()
                     .gap(px(2.0))
-                    .child(button("edit", "Edit panel").on_click(move |_, _, cx| {
-                        crate::open_settings(crate::settings::Page::Panel(index), cx)
-                    }))
-                    .child(button("ask", "Ask").on_click(|_, _, cx| crate::open_chat(cx))),
+                    .when_some(index, |el, index| {
+                        el.child(button("edit", "Edit panel").on_click(move |_, _, cx| {
+                            crate::open_settings(crate::settings::Page::Panel(index), cx)
+                        }))
+                        .child(button("ask", "Ask").on_click(|_, _, cx| crate::open_chat(cx)))
+                    })
+                    .when(index.is_none(), |el| {
+                        el.child(div().id("dismiss").cursor_pointer().text_color(th.muted)
+                            .hover(|s| s.text_color(th.fg))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(|_, window, _| window.remove_window()).child("Close"))
+                    }),
             );
 
         let grid = div().grid().grid_cols(columns).children(

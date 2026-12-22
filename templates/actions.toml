@@ -1,0 +1,17 @@
+[[panel]]
+title = "Actions · REPOSITORY"
+width = 430
+floating = true
+
+[[panel.widget]]
+view = "table"
+columns = ["Workflow · branch", "Run", "Result"]
+delimiter = "\t"
+interval = 60
+command = '''
+export GH_PROMPT_DISABLED=1 GH_PAGER=cat
+items=$(gh run list --repo REPOSITORY --limit 8 \
+  --json workflowName,headBranch,number,status,conclusion \
+  --jq '.[] | ["\(.workflowName // "Workflow") · \(.headBranch // "—")", "#\(.number)", (if .conclusion == "" or .conclusion == null then .status else .conclusion end)] | @tsv') || exit 1
+if [ -n "$items" ]; then printf '%s\n' "$items"; else echo 'No workflow runs'; fi
+'''

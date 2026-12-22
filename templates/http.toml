@@ -1,0 +1,29 @@
+[[source]]
+id = "local-http-PORT"
+format = "json"
+interval = 5
+command = '''
+export LC_ALL=C
+result=$(curl -q -sS --noproxy '*' --max-time 4 -o /dev/null \
+  -w '%{http_code} %{time_total}' http://127.0.0.1:PORT/) || exit 1
+printf '%s\n' "$result" | awk '{printf "{\"status\":\"HTTP %s\",\"ms\":%.1f}\n",$1,$2*1000}'
+'''
+
+[[panel]]
+title = "Localhost · PORT"
+width = 320
+floating = true
+
+[[panel.widget]]
+view = "rows"
+source = "local-http-PORT"
+field = "status"
+label = "Response"
+
+[[panel.widget]]
+view = "chart"
+source = "local-http-PORT"
+field = "ms"
+label = "Round trip"
+unit = " ms"
+samples = 60

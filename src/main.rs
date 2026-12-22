@@ -12,6 +12,7 @@ mod sample;
 mod settings;
 mod source;
 mod text_input;
+mod templates;
 mod theme;
 mod widget;
 mod workspace;

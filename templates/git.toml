@@ -1,0 +1,15 @@
+[[panel]]
+title = "Working tree"
+width = 380
+floating = true
+
+[[panel.widget]]
+view = "text"
+interval = 15
+command = '''
+state=$(git --no-optional-locks -C CHECKOUT -c core.fsmonitor=false status --short --branch) || exit 1
+printf '%s\n' "$state" | awk 'NR<=11 {print} END {
+  if (NR==1) print "Clean working tree"
+  if (NR>11) print "+" NR-11 " more changes"
+}'
+'''
