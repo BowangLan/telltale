@@ -31,7 +31,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
-codesign --force --sign "${TELLTALE_SIGN_IDENTITY:--}" --options runtime --timestamp=none "$app"
+ts=--timestamp=none
+[ -n "${TELLTALE_SIGN_IDENTITY:-}" ] && ts=--timestamp # notarization requires a secure timestamp
+codesign --force --sign "${TELLTALE_SIGN_IDENTITY:--}" --options runtime "$ts" "$app"
 codesign --verify --strict "$app"
 archive="$out/Telltale-$version-$arch.zip"
 ditto -c -k --keepParent "$app" "$stage/app.zip"
