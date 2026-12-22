@@ -13,6 +13,7 @@ struct Options<'a> {
     title: String,
     args: &'a [String],
     progress: Option<PathBuf>,
+    report: Option<PathBuf>,
     quiet: Duration,
     notify: bool,
 }
@@ -32,6 +33,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         .into_owned();
     let mut project = None;
     let mut progress = None;
+    let mut report = None;
     let mut quiet = Duration::from_secs(60);
     let mut notify = false;
     let mut it = flags.iter();
@@ -40,6 +42,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         match flag.as_str() {
             "--title" => title = value()?.clone(),
             "--project" => project = Some(value()?),
+            "--report" if report.is_none() => report = Some(PathBuf::from(value()?)),
             "--progress" => progress = Some(PathBuf::from(value()?)),
             "--quiet-after" => quiet = crate::cli::duration(value()?)?,
             "--notify" => notify = true,
@@ -56,6 +59,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         title,
         args,
         progress,
+        report,
         quiet,
         notify,
     })
@@ -157,34 +161,53 @@ fn notify(_title: &str, _message: &str) {}
 
 pub fn run(args: &[String]) -> Result<i32, String> {
     let opts = parse(args)?;
+    if opts.report.is_some() && opts.report == opts.progress {
+        return Err("use different files for --progress and --report".into());
+    }
+    let mut report = opts
+        .report
+        .as_deref()
+        .map(crate::project::create)
+        .transpose()?;
     let previous = opts.progress.as_deref().and_then(snapshot);
     let mut fresh = previous.is_none();
     let mut job = Command::new(&opts.args[0])
         .args(&opts.args[1..])
         .spawn()
-        .map_err(|e| format!("{}: {e}", opts.args[0]))?;
+        .map_err(|e| {
+            if let Some(file) = &mut report {
+                let _ = crate::project::publish(file, "Failed to start", true);
+            }
+            format!("{}: {e}", opts.args[0])
+        })?;
     let start = Instant::now();
-    let viewer = std::env::current_exe().and_then(|exe| {
-        Command::new(exe)
-            .args([
-                "text",
-                "--format",
-                "jsonl",
-                "--field",
-                "summary",
-                "--title",
-                &opts.title,
-                "--height",
-                "200",
-                "--close-after",
-                "4s",
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-    });
-    let mut pipe = viewer.ok().and_then(|mut viewer| {
+    let viewer = if report.is_some() {
+        None
+    } else {
+        std::env::current_exe()
+            .and_then(|exe| {
+                Command::new(exe)
+                    .args([
+                        "text",
+                        "--format",
+                        "jsonl",
+                        "--field",
+                        "summary",
+                        "--title",
+                        &opts.title,
+                        "--height",
+                        "200",
+                        "--close-after",
+                        "4s",
+                    ])
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+            })
+            .ok()
+    };
+    let mut pipe = viewer.and_then(|mut viewer| {
         let pipe = viewer.stdin.take();
         std::thread::spawn(move || {
             let _ = viewer.wait();
@@ -224,6 +247,12 @@ pub fn run(args: &[String]) -> Result<i32, String> {
             if opts.notify && status.is_none() && !was_quiet && tracker.quiet {
                 notify(&opts.title, "No recent progress");
             }
+        }
+        if let Some(file) = &mut report
+            && let Err(e) = crate::project::publish(file, &text, status.is_some())
+        {
+            eprintln!("telltale: could not write job report: {e}");
+            report = None;
         }
         if let Some(out) = &mut pipe
             && writeln!(out, "{}", serde_json::json!({"summary":text})).is_err()

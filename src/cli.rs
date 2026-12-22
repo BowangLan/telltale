@@ -11,7 +11,8 @@ use std::{
 };
 
 const HELP: &str = "telltale                         Open your saved dashboard
-telltale run [--title NAME] [--project NAME] [--progress FILE] [--quiet-after 60s] [--notify] -- PROGRAM [ARGS]
+telltale jobs --project NAME --job LABEL=FILE [--job LABEL=FILE ...]
+telltale run [--report FILE] [--title NAME] [--project NAME] [--progress FILE] [--quiet-after 60s] [--notify] -- PROGRAM [ARGS]
 telltale serve [--stdio]         Start a local server or a private child session
 telltale publish                 Relay JSON Lines in one session
 telltale layout FILE [options]   Reuse a layout on new input
@@ -38,6 +39,7 @@ pub fn dispatch(args: &[String]) -> Result<(), String> {
             );
             return Ok(());
         }
+        "jobs" => return crate::project::watch(&args[1..]),
         "run" => std::process::exit(crate::job::run(&args[1..])?),
         "serve" if args.get(1).is_some_and(|v| v == "--stdio") && args.len() == 2 => {
             crate::publish::stdio();
