@@ -42,13 +42,17 @@ pub struct Widget {
 
 impl Widget {
     pub fn new(cfg: WidgetConfig, cx: &mut Context<Self>) -> Self {
+        let source = Source::acquire(cfg.input.clone(), cx);
+        Self::attach(cfg, source, cx)
+    }
+
+    pub fn attach(cfg: WidgetConfig, source: Entity<Source>, cx: &mut Context<Self>) -> Self {
         let input = &cfg.input;
         let settle = if input.interval > 0.0 && !input.stream {
             SETTLE.min(input.interval)
         } else {
             SETTLE
         };
-        let source = Source::acquire(input.clone(), cx);
         let subscription = cx.subscribe(&source, |widget, _, sample, cx| {
             widget.apply(sample, cx);
         });

@@ -1,4 +1,6 @@
 mod chat;
+mod cli;
+mod live;
 mod config;
 mod panel;
 mod runner;
@@ -309,6 +311,14 @@ pub fn open_chat(cx: &mut App) {
 }
 
 fn main() {
+    let argv = std::env::args().skip(1).collect::<Vec<_>>();
+    if !argv.is_empty() && !argv[0].starts_with("-psn_") {
+        if let Err(error) = cli::dispatch(&argv) {
+            eprintln!("telltale: {error}");
+            std::process::exit(2);
+        }
+        return;
+    }
     let path = config_path();
     if !path.exists() {
         let written = path

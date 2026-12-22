@@ -26,12 +26,24 @@ impl Sources {
 pub struct Source {
     config: SourceConfig,
     pub latest: Option<Sample>,
-    _task: Task<()>,
+    _task: Option<Task<()>>,
 }
 
 impl EventEmitter<Sample> for Source {}
 
 impl Source {
+    /// Data supplied by a publisher never starts a command or joins a named source.
+    pub fn external(format: crate::config::Format, cx: &mut App) -> Entity<Self> {
+        cx.new(|_| Self {
+            config: SourceConfig {
+                format,
+                ..Default::default()
+            },
+            latest: None,
+            _task: None,
+        })
+    }
+
     pub fn acquire(config: SourceConfig, cx: &mut App) -> Entity<Self> {
         if config.id.is_empty() {
             return cx.new(|cx| Self::new(config, cx));
@@ -62,7 +74,7 @@ impl Source {
         Self {
             config,
             latest: None,
-            _task: task,
+            _task: Some(task),
         }
     }
 
