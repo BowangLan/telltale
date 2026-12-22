@@ -2,6 +2,8 @@
 //! comments and layout of a hand-written file survive, then reloads.
 //! Toggles and choices save on click; text fields on Enter or when they lose focus.
 
+mod gallery;
+
 use std::collections::HashMap;
 
 use gpui::{
@@ -33,6 +35,7 @@ type Field = (Scope, &'static str);
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     General,
+    Templates,
     Sources,
     Panel(usize),
 }
@@ -188,9 +191,13 @@ fn apply<T>(text: &str, edit: impl FnOnce(&mut DocumentMut) -> Result<T, String>
 
 /// Edits the config file and reloads the dashboard.
 fn write<T>(cx: &mut App, edit: impl FnOnce(&mut DocumentMut) -> Result<T, String>) -> Result<T, String> {
+    write_text(cx, |text| apply(text, edit))
+}
+
+fn write_text<T>(cx: &mut App, edit: impl FnOnce(&str) -> Result<(String, T), String>) -> Result<T, String> {
     let path = cx.global::<AppState>().path.clone();
     let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    let (new, out) = apply(&text, edit)?;
+    let (new, out) = edit(&text)?;
     // Write beside the real file and rename over it, so a crash never leaves
     // half a config, and a symlinked config stays a symlink.
     let real = std::fs::canonicalize(&path).map_err(|e| e.to_string())?;
@@ -276,6 +283,7 @@ pub struct Settings {
     page: Page,
     /// The expanded widget on a panel page.
     open: Option<usize>,
+    template_inputs: HashMap<&'static str, Entity<TextInput>>,
     inputs: HashMap<Field, Input>,
     errors: HashMap<Field, SharedString>,
     /// Why the last add or delete failed.
@@ -309,6 +317,7 @@ impl Settings {
         Self {
             page,
             open: None,
+            template_inputs: HashMap::new(),
             inputs: HashMap::new(),
             errors: HashMap::new(),
             notice: None,
@@ -957,6 +966,7 @@ impl Render for Settings {
             .bg(th.raised)
             .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
             .child(nav("nav-general".into(), "General".into(), Page::General, cx))
+            .child(nav("nav-templates".into(), "Templates".into(), Page::Templates, cx))
             .child(nav("nav-sources".into(), "Sources".into(), Page::Sources, cx))
             .child(
                 div()
@@ -1007,6 +1017,7 @@ impl Render for Settings {
 
         let (title, sections) = match self.page {
             Page::General => ("General".to_string(), self.general(window, cx)),
+            Page::Templates => ("Templates".to_string(), self.gallery(window, cx)),
             Page::Sources => ("Sources".to_string(), self.sources(window, cx)),
             Page::Panel(i) => (titles[i].clone(), self.panel(i, window, cx)),
         };

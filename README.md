@@ -59,7 +59,7 @@ telltale template show docker
 telltale template run disk
 ```
 
-The last command opens a temporary panel without loading or changing your dashboard.
+The last command opens a temporary panel without loading or changing your dashboard. To keep a template, open **Settings → Templates**, select **Review…**, then **Add and run**.
 
 ### Temporary panels
 
