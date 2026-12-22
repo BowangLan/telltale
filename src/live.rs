@@ -15,7 +15,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Spec {
     pub view: View,
     pub title: String,
@@ -26,6 +27,8 @@ pub struct Spec {
     pub samples: usize,
     pub unit: String,
     pub max: Option<f64>,
+    pub theme: String,
+    #[serde(skip)]
     pub close_after: Option<Duration>,
 }
 impl Spec {
@@ -43,12 +46,19 @@ impl Spec {
             samples: if view == View::Text { 12 } else { 60 },
             unit: String::new(),
             max: None,
+            theme: "dark".into(),
             close_after: None,
         }
     }
     pub fn validate(&self) -> Result<(), String> {
         if !(240.0..=1800.).contains(&self.width) || !(144.0..=1200.).contains(&self.height) {
             return Err("width must be 240–1800 and height 144–1200".into());
+        }
+        if !matches!(self.theme.as_str(), "light" | "dark" | "system") {
+            return Err("expected dark, light or system theme".into());
+        }
+        if self.format == Format::Json || self.field.as_ref().is_some_and(|k| k.len() > 256) {
+            return Err("use text or jsonl with a field up to 256 bytes".into());
         }
         let limit = if self.view == View::Text { 200 } else { 10_000 };
         if !(1..=limit).contains(&self.samples) || self.view == View::Chart && self.samples < 2 {
@@ -368,7 +378,15 @@ pub fn options(spec: &Spec, index: usize, cx: &App) -> WindowOptions {
 
 pub fn start(spec: Spec, rx: smol::channel::Receiver<Event>) {
     gpui_platform::application().run(move |cx| {
-        cx.set_global(Theme::new(&Default::default(), true));
+        let dark = matches!(
+            cx.window_appearance(),
+            gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
+        );
+        let theme = crate::config::ThemeConfig {
+            mode: spec.theme.clone(),
+            ..Default::default()
+        };
+        cx.set_global(Theme::new(&theme, dark));
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         let delay = spec.close_after;
         let opening = cx.open_window(options(&spec, 0, cx), move |_, cx| {
