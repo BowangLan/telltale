@@ -191,6 +191,16 @@ pub fn run(args: &[String]) -> Result<i32, String> {
         });
         pipe
     });
+    // Like system(3): a terminal Ctrl-C or Ctrl-\ reaches the job directly,
+    // so outlive it and report whatever status it chooses.
+    unsafe extern "C" {
+        fn signal(sig: i32, handler: usize) -> usize;
+    }
+    const SIG_IGN: usize = 1;
+    unsafe {
+        signal(2, SIG_IGN); // SIGINT
+        signal(3, SIG_IGN); // SIGQUIT
+    }
     let mut tracker = Tracker::default();
     loop {
         let status = job.try_wait().map_err(|e| e.to_string())?;
