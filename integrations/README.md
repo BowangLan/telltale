@@ -26,7 +26,7 @@ import { Session } from "./dist/index.js";
 const ui = new Session();
 try {
   await ui.create("runs", "table", "Choose a run", { choices: ["Base", "Candidate"] });
-  await ui.update("runs", "Base\\t128 ms\\nCandidate\\t91 ms");
+  await ui.update("runs", "Base\t128 ms\nCandidate\t91 ms");
   for (let i = 0; i < 60; i++) {
     const { choice } = await ui.inspect("runs");
     if (choice !== null) {
