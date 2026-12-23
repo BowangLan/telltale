@@ -6,13 +6,24 @@ The default signature is ad hoc for local testing. You may specify a local ident
 
 ## Publish a GitHub release
 
-Bump `version` in `Cargo.toml`, merge, then push a matching tag:
+Only pushing a `v*` tag publishes a release. Commits to `main`, including version bumps, never do.
+
+1. Bump `version` in `Cargo.toml` (for example `0.1.0` → `0.2.0`) and merge that commit to `main`. This sets the version built into the app and its file names.
+2. Tag that commit and push the tag:
 
 ```sh
-git tag v0.1.0 && git push origin v0.1.0
+git checkout main && git pull
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
-The Release workflow builds arm64 and x86_64 packages and attaches each zip and checksum to a new release with generated notes. A tag that differs from `Cargo.toml` fails the build. Pull requests that touch the workflow or this script run the same build without publishing.
+The Release workflow builds arm64 and x86_64 packages from the tagged commit and attaches each zip and checksum to a new release with generated notes. The release is created only after both builds succeed. If a build is cancelled because GitHub has no runner available, rerun it from the Actions tab.
+
+The first release needs no bump: `Cargo.toml` already says `0.1.0`, so tag `v0.1.0`.
+
+A tag that differs from `Cargo.toml` fails before building and publishes nothing. Delete the tag with `git push origin :v0.2.0` (and `git tag -d v0.2.0` locally), merge the bump, then tag again.
+
+Pull requests that touch the workflow or this script run the same build without publishing.
 
 Without secrets the apps are signed ad hoc, so downloaders must clear the quarantine flag or right-click Open. Add these repository secrets to sign with Developer ID and notarize:
 
